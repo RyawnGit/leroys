@@ -3,7 +3,7 @@
 const Touch = (() => {
   const pad = document.getElementById('touch'), stick = document.getElementById('stick'), knob = document.getElementById('knob');
   const BTN = { fire: Sim.FIRE, jump: Sim.JUMP, rope: Sim.ROPE, dig: Sim.DIG, swap: Sim.NEXT };
-  let held = 0, tap = 0, pull = null, pulse = 0; // pull: how far the stick is pushed, -1..1
+  let held = 0, tap = 0, pull = null, aimed = 0; // pull: how far the stick is pushed, -1..1
   let on = false;
   function enable() { if (on) return; on = true; document.body.classList.add('touch'); View.fit(); }
   if (matchMedia('(hover: none) and (pointer: coarse)').matches) enable();
@@ -55,10 +55,8 @@ const Touch = (() => {
       if (Math.abs(x) > 0.5) b |= dir;
       return b;
     }
-    if (Math.abs(x) > 0.6 || (Math.abs(x) > 0.2 && Math.sign(x) !== w.face)) b |= dir;
-    const want = Math.max(-126, Math.min(100, Math.atan2(y, Math.abs(x)) / 6.2832 * 512)), off = want - w.aim;
-    // Hold to turn fast, then tap to settle without overshooting.
-    if (Math.abs(off) > 14 || (Math.abs(off) > 2 && ++pulse & 1)) b |= off < 0 ? Sim.U : Sim.D;
+    if (Math.abs(x) > 0.6) b |= dir;
+    aimed = Sim.point(x, y, w.face, aimed); b |= aimed;
     return b;
   }
   return { read, clear, enable, get on() { return on; } };

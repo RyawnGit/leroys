@@ -8,7 +8,7 @@ const KEYS = {
 const held = new Set();
 let tapped = 0; // so a tap shorter than one tick still counts
 const heldBits = () => [...held].reduce((b, c) => b | KEYS[c], 0);
-const readKeys = w => { const b = tapped | heldBits() | Touch.read(w); tapped = 0; return b; };
+const readKeys = w => { const b = tapped | heldBits() | Touch.read(w) | ($('pause').hidden ? Pad.read(w) : 0); tapped = 0; return b; };
 
 let game = null; // { mode, id, me, names, state, session }
 let snap = false;
@@ -212,6 +212,7 @@ function tick() {
 }
 function loop(now) {
   requestAnimationFrame(loop);
+  Pad.menus(!!game, togglePause);
   if (now - last > 1000) { // we were asleep (tab hidden, phone locked), so don't blame the others
     hostHeard = now; if (lobby) for (const g of lobby.guests) g.heard = now;
   }

@@ -8,6 +8,12 @@ const Sim = (() => {
   const L = 1, R = 2, U = 4, D = 8, FIRE = 16, JUMP = 32, ROPE = 64, NEXT = 128, PREV = 256, DIG = 512;
   const LEFT = 1024; // sent by the host in place of a player who has gone
   const WIN = 10, MAXHP = 100, ANG = 512;
+  // Sticks say where to aim: the aim they want (1 to 227, 0 for none) from bit 11, and bit 19 for facing right.
+  const AIMBIT = 11, RIGHT = 1 << 19, HIGHEST = -126, LOWEST = 100;
+  function point(x, y, face, was) { // from a stick, not part of the game itself, so ordinary maths is fine. was: the last answer, kept if the stick only trembled
+    const right = Math.abs(x) < 0.12 ? face > 0 : x > 0, want = Math.max(HIGHEST, Math.min(LOWEST, Math.round(Math.atan2(y, Math.abs(x)) / 6.283185307 * ANG))) - HIGHEST + 1;
+    return was && !!(was & RIGHT) === right && Math.abs((was >> AIMBIT & 255) - want) < 2 ? was : want << AIMBIT | (right ? RIGHT : 0);
+  }
 
   // reload/delay are in ticks (60 a second)
   const WEAPONS = [
@@ -334,10 +340,15 @@ const Sim = (() => {
 
     const both = (inp & L) && (inp & R), dir = both ? 0 : inp & L ? -1 : inp & R ? 1 : 0;
     if (dir) { w.face = dir; w.walk++; if (w.vx * dir < 0.95) w.vx += dir * (w.ground ? 0.13 : 0.05); } else w.walk = 0;
-    const ud = inp & U ? -1 : inp & D ? 1 : 0;
+    const ud = inp & U ? -1 : inp & D ? 1 : 0, to = inp >> AIMBIT & 255;
+    if (to) w.face = inp & RIGHT ? 1 : -1;
     if ((inp & ROPE) && w.rope > 1) { if (ud) w.rl = Math.max(8, Math.min(200, w.rl + ud * 1.5)); }
-    else if (ud) { w.aimT++; w.aim = Math.max(-126, Math.min(100, w.aim + ud * (w.aimT < 8 ? 1 : w.aimT < 20 ? 2 : 3))); }
-    else w.aimT = 0;
+    else if (ud && !to) { // a tap is one small step, holding speeds up. People slow down over someone they could hit, so they don't shoot past; bots have slower hands.
+      w.aimT++;
+      const step = w.bot ? Math.min(SKILL[w.bot].turn, w.aimT < 8 ? 1 : w.aimT < 20 ? 2 : 3) : overFoe(s, i) ? 1 : w.aimT < 5 ? 1 : w.aimT < 9 ? 2 : w.aimT < 14 ? 4 : 6;
+      w.aim = Math.max(HIGHEST, Math.min(LOWEST, w.aim + ud * step));
+    } else w.aimT = 0;
+    if (to) { const d = Math.min(LOWEST, to - 1 + HIGHEST) - w.aim, far = Math.abs(d); w.aim += (d < 0 ? -1 : 1) * Math.min(far, Math.max(1, Math.min(9, Math.ceil(far * 0.35)))); }
 
     if (press & JUMP) {
       if (w.rope) { w.rope = 0; if (w.ground) w.vy = -1.8; }
@@ -566,8 +577,9 @@ const Sim = (() => {
 
   // ---- bots: they press the same buttons a player would. They decide from the game alone, so every copy agrees.
   // react: ticks before shooting at someone who comes into view. miss: how far off the aim is. idle: how often they dawdle.
+  // turn: how fast its aim moves at most. It starts to aim halfway through react.
   // rest: ticks off the trigger in every 150. lead: aims ahead of someone moving. greed: how far it will go for a crate.
-  const SKILL = [null, { react: 80, miss: 0.3, idle: 0.5, rest: 70, lead: 0, greed: 70 }, { react: 26, miss: 0.09, idle: 0.1, rest: 0, lead: 1, greed: 220 }, { react: 9, miss: 0.025, idle: 0, rest: 0, lead: 1, greed: 220 }];
+  const SKILL = [null, { react: 80, miss: 0.3, idle: 0.5, rest: 70, lead: 0, greed: 70, turn: 1 }, { react: 34, miss: 0.1, idle: 0.1, rest: 0, lead: 1, greed: 220, turn: 2 }, { react: 9, miss: 0.025, idle: 0, rest: 0, lead: 1, greed: 220, turn: 3 }];
   const REACH = [[0, 150], [45, 260], [0, 95], [0, 220], [50, 170]], FAVOUR = [SHOTGUN, BAZOOKA, CHAINGUN, GRENADE, LASER]; // by weapon: useful range; and which to try first
   const FLIGHT = [[1e6, 0], [3.3, 0.008], [5, 0.012], [5.5, 0.012], [3, 0.055], [3.4, 0.04]]; // speed and drop, by slot
   const far = (a, b) => { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); };
@@ -575,6 +587,16 @@ const Sim = (() => {
     const n = Math.ceil(far(a, b) / 3);
     for (let k = 1; k < n; k++) if (solidAt(s, a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n)) return false;
     return true;
+  }
+  function overFoe(s, i) { // is the aim passing over someone in view, allowing for how this weapon's shots drop?
+    const w = s.w[i], [v, g] = FLIGHT[w.sel], c = cos(w.aim), n = sin(w.aim);
+    return s.w.some((e, j) => {
+      const dx = (e.x - w.x) * w.face;
+      if (j === i || e.dead || e.safe || e.fr || e.sh || dx <= 0) return false;
+      const d = far(w, e); if (d > 260) return false;
+      const t = d / v, y = e.y - w.y - g * t * t / 2;
+      return c * dx + n * y > 0 && Math.abs(c * y - n * dx) < Math.min(10, d * 0.13) && sees(s, w, e);
+    });
   }
   function burning(s, i, at) { return s.fire.some(c => c.at === at && c.o !== i); }
   function botPath(s, i, goal) { // cheapest way there: open air, then dirt, never rock or someone else's fire
@@ -659,7 +681,7 @@ const Sim = (() => {
     else if (see && want >= 0) {
       const [v, g] = FLIGHT[want], t = d / v, miss = w.be * k.miss, tx = e.x - w.x + e.vx * t * k.lead, ty = e.y - w.y + (e.ground ? 0 : e.vy * t * 0.5 * k.lead) - g * t * t / 2, ax = tx - ty * miss, ay = ty + tx * miss;
       const side = Math.abs(ax) < 3 ? w.face : ax > 0 ? 1 : -1;
-      if (side !== w.face) dir = side; else { if (dir !== side) dir = 0; steer(ax, ay); }
+      if (side !== w.face) dir = side; else { if (dir !== side) dir = 0; if (w.bs * 2 > k.react) steer(ax, ay); else off = 9; }
       if (side === w.face && w.sel === want && w.bs > k.react && w.bs % 150 >= k.rest && off * d < 9) { if (want === SLOT) tap(FIRE); else out |= FIRE; }
     } else {
       const wall = w.bk < 0 || solidBox(s, w.x + dx / r * 4, w.y + dy / r * 4);
@@ -720,5 +742,5 @@ const Sim = (() => {
     return { name: q.name, full: re ? 1 - re / q.reload : w.ammo[w.sel] / q.ammo, reloading: re > 0, special: false };
   }
 
-  return { hurt, gun, SPECIALS, SLOT, CELL, BURN, FRIDGE, BLAST_AT, BUILD, WARNING, CANISTER, CLOD, FUEL, MAXP, LEFT, sizeFor, EMPTY, DIRT, ROCK, WEAPONS, WIN, MAXHP, L, R, U, D, FIRE, JUMP, ROPE, NEXT, PREV, DIG, sin, cos, angle, create, join, pack, unpack, step, copyInto, hash };
+  return { point, hurt, gun, SPECIALS, SLOT, CELL, BURN, FRIDGE, BLAST_AT, BUILD, WARNING, CANISTER, CLOD, FUEL, MAXP, LEFT, sizeFor, EMPTY, DIRT, ROCK, WEAPONS, WIN, MAXHP, L, R, U, D, FIRE, JUMP, ROPE, NEXT, PREV, DIG, sin, cos, angle, create, join, pack, unpack, step, copyInto, hash };
 })();

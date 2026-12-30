@@ -1,6 +1,7 @@
 // Online play: rollback session (keeps every player's sim in step) and the WebRTC links.
 'use strict';
-const NET_VERSION = 9; // raise whenever sim.js or the messages change
+const NET_VERSION = 10; // raise whenever sim.js or the messages change
+const PRESSES = (1 << 20) - 1 - Sim.LEFT; // everything a player can send: buttons, and where a stick points
 
 // Only button presses are sent. We guess the other players' buttons, and when a
 // guess turns out wrong we rewind to that tick and replay with the real ones.
@@ -36,7 +37,7 @@ class Session {
       if (p === this.local || (this.local === 0 && p !== from) || !Array.isArray(m.i[p])) continue;
       const [first, list] = m.i[p];
       if (!Number.isInteger(first) || !Array.isArray(list)) continue;
-      const mask = this.local === 0 ? 1023 : 2047; // only the host may say someone left
+      const mask = this.local === 0 ? PRESSES : PRESSES | Sim.LEFT; // only the host may say someone left
       list.forEach((v, n) => { if (first + n === this.confirmed[p] + 1) this.put(p, first + n, v & mask); });
     }
     for (const p of this.players) if (m.k[p] > link.acked[p] && m.k[p] <= this.confirmed[p]) link.acked[p] = m.k[p];
@@ -99,7 +100,7 @@ class Session {
     const wait = this.frame - known > this.maxAhead;
     if (wait || ease) { this.stalled = wait ? this.stalled + 1 : 0; this.transmit(h); return false; }
     this.stalled = 0;
-    this.put(this.local, this.frame + this.delay, input & 1023);
+    this.put(this.local, this.frame + this.delay, input & PRESSES);
     this.run(ev);
     this.transmit(h);
     return true;

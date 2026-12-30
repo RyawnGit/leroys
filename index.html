@@ -26,6 +26,7 @@
   button:disabled { background: #211a26; border-color: #5b4a60; color: #b9adbd; cursor: default; }
   .players { list-style: none; margin: 0 0 20px; padding: 0; } .players li { padding: 6px 0; border-top: 1px solid #3a2f40; }
   .players li::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 10px; background: var(--c); }
+  .byPad { display: none; } .pad .byPad { display: table; } .pad .byKeys, .pad .byTouch { display: none !important; }
   .byTouch, #touch { display: none; } .touch .byTouch { display: table; } .touch .byKeys { display: none; }
   .touch.playing #touch { display: block; }
   .touch.playing #game { position: fixed; inset: 0; margin: auto; }
@@ -98,6 +99,18 @@
     <tr><td>Change weapon</td><td>Q and E</td></tr>
     <tr><td>Yellow crates</td><td>One-shot special weapon</td></tr>
     <tr><td>Sound on/off, menu</td><td>M, Esc</td></tr>
+  </table>
+  <table class="byPad">
+    <tr><td>Move</td><td>Left stick</td></tr>
+    <tr><td>Aim</td><td>Right stick</td></tr>
+    <tr><td>Fire</td><td>RT / R2</td></tr>
+    <tr><td>Rope (hold + left stick for length)</td><td>LT / L2</td></tr>
+    <tr><td>Jump, let go of rope</td><td>A / Cross, or LB / L1</td></tr>
+    <tr><td>Jetpack</td><td>Hold jump in the air</td></tr>
+    <tr><td>Dig</td><td>B / Circle, or RB / R1</td></tr>
+    <tr><td>Change weapon</td><td>X and Y / Square and Triangle</td></tr>
+    <tr><td>Yellow crates</td><td>One-shot special weapon</td></tr>
+    <tr><td>Menu</td><td>Start / Options</td></tr>
   </table>
   <table class="byTouch">
     <tr><td>Aim</td><td>Point the stick</td></tr>
@@ -185,16 +198,17 @@
 </section>
 
 <!-- raise v on every change, so a browser never mixes old and new files -->
-<script src="sim.js?v=29"></script>
-<script src="net.js?v=29"></script>
-<script src="sound.js?v=29"></script>
-<script src="gore.js?v=29"></script>
-<script src="art-classic.js?v=29"></script>
-<script src="art-ink.js?v=29"></script>
-<script src="art-blocks.js?v=29"></script>
-<script src="view.js?v=29"></script>
-<script src="kit.js?v=29"></script>
-<script src="touch.js?v=29"></script>
-<script src="main.js?v=29"></script>
+<script src="sim.js?v=31"></script>
+<script src="net.js?v=31"></script>
+<script src="sound.js?v=31"></script>
+<script src="gore.js?v=31"></script>
+<script src="art-classic.js?v=31"></script>
+<script src="art-ink.js?v=31"></script>
+<script src="art-blocks.js?v=31"></script>
+<script src="view.js?v=31"></script>
+<script src="kit.js?v=31"></script>
+<script src="touch.js?v=31"></script>
+<script src="pad.js?v=31"></script>
+<script src="main.js?v=31"></script>
 </body>
 </html>
