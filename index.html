@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Leroys</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #141017; color: #ece6dc; font: 16px/1.45 Consolas, Menlo, monospace; }
-  #game { display: none; image-rendering: pixelated; }
-  .playing { overflow: hidden; }
+  #game { display: none; }
+  .playing { overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
   .playing #game { display: block; }
   .panel { width: min(440px, 100vw - 32px); padding: 24px 0; }
-  #pause { position: fixed; inset: 0; margin: auto; height: max-content; padding: 24px; background: #211a26; border: 2px solid #b27e4e; }
+  #pause { z-index: 2; position: fixed; inset: 0; margin: auto; height: max-content; padding: 24px; background: #211a26; border: 2px solid #b27e4e; }
   [hidden] { display: none !important; }
   h1 { margin: 0 0 4px; font-size: 56px; line-height: 1; letter-spacing: 2px; color: #8fd14f; text-shadow: 4px 4px 0 #4f8a2c; }
   h2 { margin: 0 0 12px; font-size: 20px; }
@@ -23,6 +23,31 @@
   button { cursor: pointer; background: #7a4e2e; border-color: #b27e4e; }
   button:hover { background: #91603a; }
   button.quiet { background: none; border-color: #5b4a60; }
+  button:disabled { background: #211a26; border-color: #5b4a60; color: #b9adbd; cursor: default; }
+  .players { list-style: none; margin: 0 0 20px; padding: 0; } .players li { padding: 6px 0; border-top: 1px solid #3a2f40; }
+  .players li::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 10px; background: var(--c); }
+  .byTouch, #touch { display: none; } .touch .byTouch { display: table; } .touch .byKeys { display: none; }
+  .touch.playing #touch { display: block; }
+  #insets { position: fixed; visibility: hidden; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .side { position: fixed; top: 0; bottom: 0; width: var(--side); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 4px; touch-action: none; }
+  .side.left { left: 0; padding-left: calc(4px + env(safe-area-inset-left)); } .side.right { right: 0; padding-right: calc(4px + env(safe-area-inset-right)); justify-content: space-between; }
+  #mini { width: 108px; height: auto; }
+  .meter { width: 100px; height: 12px; background: #4a4046; border: 2px solid #0d0a0c; } .meter > div { height: 100%; width: 100%; background: #d2402e; } .meter > #jet { background: #5fb4d8; }
+  #ammo { background: #e8b33c; } #ammo.reloading { background: #8d838a; }
+  #stick { position: relative; flex: none; margin-top: auto; width: 112px; height: 112px; border-radius: 50%; background: #3a3138; border: 3px solid #0d0a0c; box-shadow: inset -5px -6px 0 #2b242a; touch-action: none; }
+  #knob { position: absolute; inset: 0; margin: auto; width: 50px; height: 50px; border-radius: 50%; background: #d8cfbd; border: 3px solid #0d0a0c; box-shadow: inset -3px -4px 0 #9d9483; pointer-events: none; }
+  .side button { padding: 0; color: #fff; font: 900 14px Impact, "Arial Narrow", system-ui, sans-serif; letter-spacing: .5px; border: 3px solid #0d0a0c; touch-action: none; }
+  .round { flex: none; border-radius: 50%; width: var(--d); height: var(--d); background: #5b5058; box-shadow: inset -3px -5px 0 #40373e; }
+  .side .fire { background: #c93f2c; box-shadow: inset -5px -7px 0 #8a2620; font-size: 24px; }
+  .side button.down { background: #ffd76a; color: #141017; box-shadow: none; }
+  .pair { display: flex; gap: 6px; }
+  #gun { width: 108px; padding: 5px 4px 7px; background: #3a3138; border-radius: 9px; display: flex; flex-direction: column; align-items: center; gap: 3px; } #gun .meter { width: 86px; height: 9px; }
+  #gun.special { background: #8a5a1c; }
+  #gunIcon { width: 72px; height: 26px; }
+  #pauseBtn { background: none; border: 0; color: #b9adbd; padding: 4px 14px; font-size: 13px; }
+  #turn { display: none; position: fixed; inset: 0; z-index: 3; background: #141017; place-items: center; text-align: center; padding: 24px; font-size: 22px; }
+  @media (orientation: portrait) { .touch.playing #turn { display: grid; } }
+  .looks { display: flex; } .looks button { flex: 1; background: none; border-color: #5b4a60; } .looks button + button { border-left: 0; } .looks button[aria-pressed=true] { background: #7a4e2e; border-color: #b27e4e; }
   :focus-visible { outline: 2px solid #ffd76a; outline-offset: 2px; }
   .full { width: 100%; }
   .row { display: flex; gap: 10px; }
@@ -31,6 +56,18 @@
   #status { min-height: 24px; margin: 16px 0; color: #ffd76a; } #status.bad { color: #ff9a86; }
   #code { font-size: 48px; letter-spacing: 8px; color: #ffd76a; user-select: all; }
   table { width: 100%; border-collapse: collapse; } td { padding: 4px 0; border-top: 1px solid #3a2f40; } td + td { text-align: right; color: #ffd76a; }
+  #kit { width: min(1180px, 100vw - 32px); }
+  .kitTop { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 28px; margin-bottom: 18px; } .kitSide { display: grid; gap: 12px; align-content: start; } #kitShuffle { justify-self: start; }
+  .kitLabel { margin: 0 0 6px; color: #b9adbd; }
+  #kitView { position: relative; min-height: 400px; border: 3px solid #0d0a0c; overflow: hidden; background: linear-gradient(#30262c 80%, #0d0a0c 80%, #0d0a0c calc(80% + 5px), #d59a5c calc(80% + 5px), #d59a5c calc(80% + 11px), #a9683a calc(80% + 11px)); }
+  #kitName { position: absolute; inset: 14px 0 auto; margin: 0; text-align: center; font: 26px Impact, "Arial Narrow", sans-serif; text-shadow: 2px 2px #0d0a0c, -2px 2px #0d0a0c, 2px -2px #0d0a0c, -2px -2px #0d0a0c, 0 3px #0d0a0c; }
+  #kitStage { position: absolute; inset: 15% 0 20%; } #kitStage canvas { position: absolute; height: 100%; left: 50%; bottom: 0; transform: translate(-50%, calc((1 - var(--foot)) * 100% + 3px)); } #kitStage canvas.pixel { image-rendering: pixelated; }
+  #kitColors { display: flex; flex-wrap: wrap; gap: 8px; } #kitColors button { width: 46px; height: 46px; padding: 0; border: 3px solid #0d0a0c; color: #fff; font: 20px Impact, "Arial Narrow", sans-serif; -webkit-text-stroke: 4px #0d0a0c; paint-order: stroke fill; } #kitColors button[aria-pressed=true] { box-shadow: 0 0 0 2px #ffd76a; }
+  #kitRows { display: grid; gap: 10px; } .pick { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; text-align: center; background: #211a26; border: 2px solid #5b4a60; } .pick button { background: none; border: 0; color: #ffd76a; padding: 11px 0; font-size: 18px; } .pick button:hover { background: #3a2f40; } .pick b { font-weight: 400; } .pick small { color: #b9adbd; margin-right: 6px; }
+  #kitGuns { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; } #kitGuns button { position: relative; padding: 12px 2px 10px; background: #211a26; border-color: #5b4a60; font-size: 13px; line-height: 1.2; } #kitGuns canvas { display: block; margin: 0 auto 8px; height: 40px; max-width: 100%; object-fit: contain; } #kitGuns button[aria-pressed=true] { background: #3a2c2a; border-color: #ffd76a; } #kitGuns button::before { content: attr(data-n); position: absolute; top: 3px; left: 8px; color: #ffd76a; font: 18px Impact, "Arial Narrow", sans-serif; }
+  .kitEnd { margin-top: 16px; justify-content: flex-end; } #kitDone { min-width: 180px; }
+  @media (max-height: 500px) and (orientation: landscape) { #kitView { min-height: 0; } .kitTop { gap: 14px; margin-bottom: 8px; } .kitSide { gap: 7px; } #kitRows { grid-template-columns: 1fr 1fr; gap: 7px; } .pick { grid-template-columns: 44px 1fr 44px; font-size: 14px; } #kitColors button { width: 44px; height: 44px; } #kitShuffle { padding: 8px 14px; } }
+  @media (max-width: 620px) { .kitTop { grid-template-columns: 1fr; gap: 14px; } #kitView { min-height: 270px; } #kitGuns { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 </style>
 </head>
 <body>
@@ -38,41 +75,104 @@
 
 <main class="panel" id="menu">
   <h1>LEROYS</h1>
-  <p>Two worms, one map, no taking turns.</p>
+  <p>Up to four worms, one map, no taking turns.</p>
   <div class="stack">
     <div><label for="name">Your name</label><input id="name" maxlength="12" autocomplete="off"></div>
+    <button class="full quiet" id="customise">Customise your Leroy</button>
     <button class="full" id="host">Host a game</button>
     <form id="joinForm"><label for="join">Join with a code</label><div class="row"><input id="join" maxlength="6" autocomplete="off" spellcheck="false"><button>Join</button></div></form>
     <button class="full quiet" id="practice">Practise alone</button>
+    <div><label id="lookLabel">Graphics</label><div class="looks" role="group" aria-labelledby="lookLabel"><button data-look-btn="ink">Zoomer</button><button data-look-btn="classic">Classic</button></div></div>
   </div>
   <div id="status" role="status"></div>
-  <table>
+  <table class="byKeys">
     <tr><td>Move and aim</td><td>WASD or arrows</td></tr>
     <tr><td>Fire</td><td>J or Z</td></tr>
     <tr><td>Jump, let go of rope</td><td>K, X or Space</td></tr>
+    <tr><td>Jetpack</td><td>Hold jump in the air</td></tr>
     <tr><td>Rope (hold + up/down for length)</td><td>L or C</td></tr>
     <tr><td>Dig</td><td>F, V or left + right</td></tr>
     <tr><td>Change weapon</td><td>Q and E</td></tr>
+    <tr><td>Yellow crates</td><td>One-shot special weapon</td></tr>
     <tr><td>Sound on/off, menu</td><td>M, Esc</td></tr>
+  </table>
+  <table class="byTouch">
+    <tr><td>Aim</td><td>Point the stick</td></tr>
+    <tr><td>Walk</td><td>Push it left or right</td></tr>
+    <tr><td>Rope length</td><td>Hold Rope, stick up/down</td></tr>
+    <tr><td>Let go of rope</td><td>Jump</td></tr>
+    <tr><td>Jetpack</td><td>Hold Jump in the air</td></tr>
+    <tr><td>Change weapon</td><td>Tap the weapon</td></tr>
+    <tr><td>Yellow crates</td><td>One-shot special</td></tr>
   </table>
 </main>
 
-<section class="panel" id="waiting" hidden>
-  <h2>Give this code to the other player</h2>
-  <p id="code"></p>
-  <p>The game starts as soon as they join. Keep this page open.</p>
-  <div class="row"><button id="copy">Copy code</button><button class="quiet" id="cancel">Cancel</button></div>
+<section class="panel" id="kit" hidden>
+  <div class="kitTop">
+    <div id="kitView"><p id="kitName"></p><div id="kitStage"></div></div>
+    <div class="kitSide">
+      <div><p class="kitLabel">Colour: pick your 1st, 2nd, 3rd and 4th choice</p><div id="kitColors"></div></div>
+      <div id="kitRows"></div>
+      <button class="quiet" id="kitShuffle">Surprise me</button>
+    </div>
+  </div>
+  <p class="kitLabel">Weapons: pick 3</p>
+  <div id="kitGuns"></div>
+  <div class="row kitEnd"><button class="quiet" id="kitCancel">Cancel</button><button id="kitDone">Done</button></div>
 </section>
+
+<section class="panel" id="waiting" hidden>
+  <h2>Give this code to the other players</h2>
+  <p id="code"></p>
+  <p>Two to four can play, and people can still join once the match is going. Keep this page open.</p>
+  <ul class="players"></ul>
+  <button class="full" id="start" disabled></button>
+  <div class="row" style="margin-top:12px"><button id="copy">Copy code</button><button class="quiet" id="cancel">Cancel</button></div>
+</section>
+
+<section class="panel" id="joined" hidden>
+  <h2>You're in</h2>
+  <p>The host will start the match.</p>
+  <ul class="players"></ul>
+  <button class="full quiet" id="leaveLobby">Leave</button>
+</section>
+
+<div id="insets"></div>
+<div id="touch">
+  <div class="side left">
+    <canvas id="mini" width="216" height="147" aria-label="Map"></canvas>
+    <div class="meter" aria-label="Health"><div id="hp"></div></div>
+    <div class="meter" aria-label="Jetpack fuel" style="height:9px"><div id="jet"></div></div>
+    <button id="pauseBtn">Menu</button>
+    <div id="stick"><div id="knob"></div></div>
+  </div>
+  <div class="side right">
+    <button id="gun" data-b="swap"><span id="gunName"></span><canvas id="gunIcon" width="216" height="78"></canvas><div class="meter"><div id="ammo"></div></div></button>
+    <div class="pair"><button class="round" data-b="rope" style="--d:52px">ROPE</button><button class="round" data-b="dig" style="--d:52px">DIG</button></div>
+    <button class="round" data-b="jump" style="--d:62px">JUMP</button>
+    <button class="round fire" data-b="fire" style="--d:92px">FIRE</button>
+  </div>
+</div>
+<div id="turn">Turn your phone sideways to play</div>
 
 <section class="panel" id="pause" hidden>
   <h2>Menu</h2>
   <p>The fight carries on while this is open.</p>
+  <div class="row" id="invite" hidden style="margin-bottom:12px;align-items:center"><span>Invite code <b id="pauseCode"></b></span><button class="quiet" id="pauseCopy">Copy</button></div>
+  <div class="looks" role="group" aria-label="Graphics" style="margin-bottom:12px"><button data-look-btn="ink">Zoomer</button><button data-look-btn="classic">Classic</button></div>
+  <button class="full quiet" id="sound" style="margin-bottom:12px">Sound is on</button>
   <div class="row"><button id="resume">Keep playing</button><button class="quiet" id="leave">Leave game</button></div>
 </section>
 
-<script src="sim.js"></script>
-<script src="net.js"></script>
-<script src="render.js"></script>
-<script src="main.js"></script>
+<!-- raise v on every change, so a browser never mixes old and new files -->
+<script src="sim.js?v=16"></script>
+<script src="net.js?v=16"></script>
+<script src="sound.js?v=16"></script>
+<script src="art-classic.js?v=16"></script>
+<script src="art-ink.js?v=16"></script>
+<script src="view.js?v=16"></script>
+<script src="kit.js?v=16"></script>
+<script src="touch.js?v=16"></script>
+<script src="main.js?v=16"></script>
 </body>
 </html>

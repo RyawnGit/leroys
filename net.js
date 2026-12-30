@@ -1,59 +1,75 @@
-// Online play: rollback session (keeps two sims in step) and the WebRTC link.
+// Online play: rollback session (keeps every player's sim in step) and the WebRTC links.
 'use strict';
-const NET_VERSION = 1; // raise whenever sim.js or the messages change
+const NET_VERSION = 6; // raise whenever sim.js or the messages change
 
-// Only button presses are sent. We guess the other player's buttons, and when a
+// Only button presses are sent. We guess the other players' buttons, and when a
 // guess turns out wrong we rewind to that tick and replay with the real ones.
+// Guests talk only to the host (player 0), who passes everyone's buttons on.
 class Session {
-  constructor(local, seed, send) {
-    this.local = local; this.send = send;
-    this.delay = 2; this.maxAhead = 14;
-    this.state = Sim.create(seed);
+  constructor(local, count, start, send) { // start: a seed, or a game to carry on; send(player, message)
+    this.local = local; this.count = count; this.send = send;
+    this.delay = 2; this.maxAhead = 20;
+    this.state = typeof start === 'number' ? Sim.create(start, count) : start;
     this.frame = 0;
-    this.inputs = [[], []]; // real inputs by frame
-    this.used = [];         // what we assumed the other player pressed
-    for (let f = 0; f < this.delay; f++) this.inputs[0][f] = this.inputs[1][f] = 0;
-    this.confirmed = this.delay - 1; // last frame with the other player's real input
-    this.acked = this.delay - 1;     // last frame of ours they have
+    this.players = Array.from({ length: count }, (_, i) => i);
+    this.inputs = this.players.map(() => Array(this.delay).fill(0)); // real inputs by frame
+    this.confirmed = this.players.map(() => this.delay - 1);         // last frame we have for each player
+    this.used = [];                                                  // what we assumed, by frame
     this.wrong = Infinity;
     this.snaps = Array.from({ length: 64 }, () => ({}));
-    this.remoteFrame = 0; this.remoteLead = 0; this.lead = 0; this.lastSkip = 0;
-    this.nextHash = 120; this.hashes = new Map(); this.theirs = new Map(); this.desynced = false;
+    this.links = new Map();
+    for (const p of this.players) if (p !== local && (local === 0 || p === 0))
+      this.links.set(p, { acked: this.players.map(() => this.delay - 1), frame: 0, remoteLead: 0, lead: 0, theirs: new Map() });
+    this.left = new Set();
+    this.lastSkip = 0; this.nextHash = 120; this.hashes = new Map(); this.desynced = false;
     this.rollbacks = 0; this.stalled = 0;
   }
-  receive(m) {
-    const mine = this.inputs[1 - this.local];
-    if (!Array.isArray(m.a) || !Number.isInteger(m.f)) return;
-    for (let i = 0; i < m.a.length; i++) {
-      const f = m.f + i;
-      if (f !== this.confirmed + 1) continue;
-      mine[f] = m.a[i] & 1023; this.confirmed = f;
-      if (f < this.frame && this.used[f] !== mine[f]) this.wrong = Math.min(this.wrong, f);
+  put(p, f, v) {
+    this.inputs[p][f] = v; this.confirmed[p] = f;
+    if (f < this.frame && this.used[f][p] !== v) this.wrong = Math.min(this.wrong, f);
+  }
+  receive(from, m) {
+    const link = this.links.get(from);
+    if (!link || !m.i || !Array.isArray(m.k)) return;
+    for (const p of this.players) {
+      if (p === this.local || (this.local === 0 && p !== from) || !Array.isArray(m.i[p])) continue;
+      const [first, list] = m.i[p];
+      if (!Number.isInteger(first) || !Array.isArray(list)) continue;
+      const mask = this.local === 0 ? 1023 : 2047; // only the host may say someone left
+      list.forEach((v, n) => { if (first + n === this.confirmed[p] + 1) this.put(p, first + n, v & mask); });
     }
-    if (m.k > this.acked) this.acked = m.k;
-    if (m.n >= this.remoteFrame) { this.remoteFrame = m.n; this.remoteLead = m.l; this.lead = this.frame - m.n; }
-    if (m.h) { this.theirs.set(m.h[0], m.h[1]); this.compare(m.h[0]); }
+    for (const p of this.players) if (m.k[p] > link.acked[p] && m.k[p] <= this.confirmed[p]) link.acked[p] = m.k[p];
+    if (m.n >= link.frame) { link.frame = m.n; link.remoteLead = m.l; link.lead = this.frame - m.n; }
+    if (m.h) { link.theirs.set(m.h[0], m.h[1]); this.compare(); }
   }
-  compare(f) {
-    if (!this.hashes.has(f) || !this.theirs.has(f)) return;
-    if (this.hashes.get(f) !== this.theirs.get(f)) this.desynced = true;
-    this.hashes.delete(f); this.theirs.delete(f);
+  compare() {
+    for (const link of this.links.values()) for (const [f, h] of link.theirs) {
+      if (!this.hashes.has(f)) continue;
+      if (this.hashes.get(f) !== h) this.desynced = true;
+      link.theirs.delete(f);
+    }
+    for (const f of this.hashes.keys()) if (f < this.nextHash - 1200) this.hashes.delete(f);
   }
+  drop(p) { if (this.links.delete(p)) this.left.add(p); } // host only
   transmit(h) {
-    const mine = this.inputs[this.local], from = this.acked + 1;
-    this.send({ t: 'i', f: from, a: mine.slice(from), k: this.confirmed, n: this.frame, l: this.lead, h });
+    for (const [to, link] of this.links) {
+      const i = {};
+      for (const p of this.players) {
+        if (p === to || (this.local !== 0 && p !== this.local)) continue;
+        const from = link.acked[p] + 1;
+        if (this.confirmed[p] >= from) i[p] = [from, this.inputs[p].slice(from, this.confirmed[p] + 1)];
+      }
+      this.send(to, { t: 'i', i, k: this.confirmed, n: this.frame, l: link.lead, h });
+    }
   }
   run(ev) {
-    const f = this.frame, them = 1 - this.local;
+    const f = this.frame;
     Sim.copyInto(this.snaps[f % 64], this.state);
-    const other = f <= this.confirmed ? this.inputs[them][f] : this.inputs[them][this.confirmed];
-    this.used[f] = other;
-    const own = this.inputs[this.local][f];
-    this.local === 0 ? Sim.step(this.state, own, other, ev) : Sim.step(this.state, other, own, ev);
+    this.used[f] = this.players.map(p => this.inputs[p][Math.min(f, this.confirmed[p])]);
+    Sim.step(this.state, this.used[f], ev);
     this.frame++;
   }
-  // One tick. Returns false if it had to wait for the other player.
-  advance(input, ev) {
+  rewind(ev) {
     if (this.wrong < this.frame) {
       const now = this.frame;
       this.frame = this.wrong; this.rollbacks++;
@@ -61,19 +77,28 @@ class Session {
       while (this.frame < now) this.run(ev);
     }
     this.wrong = Infinity;
+  }
+  // The player holding things up, if any.
+  slowest() { return this.players.filter(p => p !== this.local).reduce((a, b) => this.confirmed[b] < this.confirmed[a] ? b : a); }
+  // One tick. Returns false if it had to wait for someone.
+  advance(input, ev) {
+    for (const p of this.left) while (this.confirmed[p] < this.frame + this.delay) this.put(p, this.confirmed[p] + 1, Sim.LEFT);
+    this.rewind(ev);
+    const known = this.confirmed[this.slowest()];
     let h;
-    if (this.nextHash < this.frame && this.nextHash <= this.confirmed + 1) {
+    if (this.nextHash < this.frame && this.nextHash <= known + 1) {
       h = [this.nextHash, Sim.hash(this.snaps[this.nextHash % 64])];
-      this.hashes.set(h[0], h[1]); this.compare(h[0]); this.nextHash += 120;
+      this.hashes.set(h[0], h[1]); this.nextHash += 120; this.compare();
     }
-    // If we run ahead of the other player, skip a tick now and then so they catch up.
-    const ahead = (this.lead - this.remoteLead) / 2;
+    // If we run ahead of someone, skip a tick now and then so they catch up.
+    let ahead = 0;
+    for (const link of this.links.values()) ahead = Math.max(ahead, (link.lead - link.remoteLead) / 2);
     const ease = ahead > 1 && this.frame - this.lastSkip > 10;
     if (ease) this.lastSkip = this.frame;
-    const wait = this.frame - this.confirmed > this.maxAhead;
+    const wait = this.frame - known > this.maxAhead;
     if (wait || ease) { this.stalled = wait ? this.stalled + 1 : 0; this.transmit(h); return false; }
     this.stalled = 0;
-    this.inputs[this.local][this.frame + this.delay] = input;
+    this.put(this.local, this.frame + this.delay, input & 1023);
     this.run(ev);
     this.transmit(h);
     return true;
@@ -82,7 +107,7 @@ class Session {
 
 // WebRTC through the free PeerJS service, which only introduces the two browsers.
 const Link = {
-  peer: null, conn: null, closing: false,
+  peer: null, conns: new Set(), closing: false,
   load() {
     if (window.Peer) return Promise.resolve();
     return new Promise((ok, no) => {
@@ -98,13 +123,13 @@ const Link = {
     const set = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
     return Array.from(crypto.getRandomValues(new Uint8Array(6)), b => set[b % set.length]).join('');
   },
-  // cb: ready(code), open(), message(m), fail(text)
+  // cb: ready(code), open(conn), message(conn, m), gone(conn), fail(text)
   async host(cb) {
     this.close(); this.closing = false;
     await this.load();
     const code = this.code(), peer = this.peer = new Peer('leroys-' + code);
     peer.on('open', () => cb.ready(code));
-    peer.on('connection', c => { if (this.conn) { c.on('open', () => c.close()); return; } this.wire(c, cb); });
+    peer.on('connection', c => this.wire(c, cb));
     this.watch(peer, cb);
   },
   async join(code, cb) {
@@ -113,24 +138,26 @@ const Link = {
     const peer = this.peer = new Peer();
     peer.on('open', () => this.wire(peer.connect('leroys-' + code, { reliable: false, serialization: 'json' }), cb));
     this.watch(peer, cb);
-    setTimeout(() => { if (this.peer === peer && !(this.conn && this.conn.open)) cb.fail('Could not connect. Check the code, or try a different network.'); }, 20000);
+    setTimeout(() => { if (this.peer === peer && !this.live()) cb.fail('Could not connect. Check the code, or try a different network.'); }, 20000);
   },
   watch(peer, cb) {
     peer.on('error', e => {
-      if (this.peer !== peer || (this.conn && this.conn.open)) return; // the game no longer needs the service
+      if (this.peer !== peer || this.live()) return; // the game no longer needs the service
       cb.fail(e.type === 'peer-unavailable' ? 'No game found with that code.' : 'Connection problem: ' + e.type);
     });
   },
+  live() { return [...this.conns].some(c => c.open); },
   wire(c, cb) {
-    this.conn = c;
-    c.on('open', () => cb.open());
-    c.on('data', m => { if (m && typeof m === 'object' && this.conn === c) cb.message(m); });
-    c.on('close', () => { if (this.conn === c && !this.closing) cb.fail('The other player left.'); });
+    this.conns.add(c);
+    c.on('open', () => { if (this.conns.has(c)) cb.open(c); });
+    c.on('data', m => { if (m && typeof m === 'object' && this.conns.has(c)) cb.message(c, m); });
+    c.on('close', () => { if (this.conns.delete(c) && !this.closing) cb.gone(c); });
   },
-  send(m) { if (this.conn && this.conn.open) this.conn.send(m); },
+  send(c, m) { if (c.open) c.send(m); },
+  kick(c) { this.conns.delete(c); setTimeout(() => c.close(), 500); }, // let a last message get out
   close() {
-    this.closing = true;
+    this.closing = true; this.conns.clear();
     if (this.peer) this.peer.destroy();
-    this.peer = this.conn = null;
+    this.peer = null;
   },
 };

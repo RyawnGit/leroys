@@ -2,20 +2,29 @@
 // no Math.random, sin, cos, hypot or pow here, only + - * / and sqrt.
 'use strict';
 const Sim = (() => {
-  const W = 480, H = 320, BORDER = 4;
+  const BORDER = 4, MAXP = 4;
+  const sizeFor = n => n > 2 ? [640, 400] : [480, 320];
   const EMPTY = 0, DIRT = 1, ROCK = 3;
   const L = 1, R = 2, U = 4, D = 8, FIRE = 16, JUMP = 32, ROPE = 64, NEXT = 128, PREV = 256, DIG = 512;
+  const LEFT = 1024; // sent by the host in place of a player who has gone
   const WIN = 10, MAXHP = 100, ANG = 512;
 
   // reload/delay are in ticks (60 a second)
   const WEAPONS = [
-    { name: 'LASER',    ammo: 45, delay: 0,  reload: 150 },
+    { name: 'MINING LASER', ammo: 60, delay: 0, reload: 150 }, // cuts a walkable tunnel, barely hurts
     { name: 'BAZOOKA',  ammo: 2,  delay: 35, reload: 150, speed: 2.2, recoil: 0.5 },
     { name: 'SHOTGUN',  ammo: 2,  delay: 32, reload: 120, speed: 5,   recoil: 0.8, count: 9, spread: 26 },
     { name: 'CHAINGUN', ammo: 40, delay: 5,  reload: 160, speed: 5.5, recoil: 0.08, count: 1, spread: 12 },
     { name: 'GRENADE',  ammo: 2,  delay: 35, reload: 170, speed: 3,   recoil: 0.2 },
   ];
   const LASER = 0, BAZOOKA = 1, SHOTGUN = 2, CHAINGUN = 3, GRENADE = 4;
+  // One-shot weapons from crates. They sit in an extra slot after the normal weapons.
+  const SPECIALS = [null, { name: 'NUKE' }, { name: 'NAPALM', speed: 3.4, recoil: 0.4 }, { name: 'SHEEP' }, { name: 'DIRT BOMB', speed: 3.4, recoil: 0.2 }];
+  const FUEL = 100; // jetpack: under two seconds of thrust
+  const NUKE = 1, NAPALM = 2, SHEEP = 3, DIRTBOMB = 4, SLOT = WEAPONS.length, CANISTER = 6, CLOD = 7; // napalm and dirt bombs in flight
+  const FRIDGE = 190, BLAST_AT = 130; // ticks inside the fridge, and how many are left when the nuke goes off
+  const CELL = 8, BURN = 240;         // napalm burns in 8x8 cells
+  const LISTS = ['p', 'boxes', 'fire', 'sheep', 'nukes'];
   const PELLET_DMG = { [SHOTGUN]: 6, [CHAINGUN]: 4 };
 
   const SIN = new Float64Array(ANG);
@@ -34,7 +43,8 @@ const Sim = (() => {
   }
   const ri = (s, n) => Math.floor(rnd(s) * n);
 
-  function disc(t, cx, cy, r, from, to) {
+  function disc(s, cx, cy, r, from, to) {
+    const { t, W, H } = s;
     cx = Math.floor(cx); cy = Math.floor(cy);
     const r2 = r * r + r * 0.6;
     for (let y = Math.max(0, cy - r); y <= Math.min(H - 1, cy + r); y++)
@@ -43,34 +53,35 @@ const Sim = (() => {
         if (dx * dx + dy * dy <= r2 && t[i] === from) t[i] = to;
       }
   }
-  const carve = (s, x, y, r) => disc(s.t, x, y, r, DIRT, EMPTY);
-  function solidAt(t, x, y) {
+  const carve = (s, x, y, r) => disc(s, x, y, r, DIRT, EMPTY);
+  function solidAt(s, x, y) {
     x = Math.floor(x); y = Math.floor(y);
-    return x < 0 || y < 0 || x >= W || y >= H || t[y * W + x] !== EMPTY;
+    return x < 0 || y < 0 || x >= s.W || y >= s.H || s.t[y * s.W + x] !== EMPTY;
   }
-  function solidBox(t, x, y) { // worm body: 7 wide, 9 tall, centred
+  function solidBox(s, x, y) { // worm body: 7 wide, 9 tall, centred
     x = Math.floor(x); y = Math.floor(y);
+    const { t, W, H } = s;
     if (x < 3 || y < 4 || x > W - 4 || y > H - 5) return true;
     for (let j = y - 4; j <= y + 4; j++) for (let i = x - 3; i <= x + 3; i++) if (t[j * W + i] !== EMPTY) return true;
     return false;
   }
 
   function buildMap(s) {
-    const t = s.t; t.fill(DIRT);
-    for (let c = 0; c < 15; c++) { // wandering tunnels
+    const { t, W, H } = s, area = W * H / 153600; t.fill(DIRT);
+    for (let c = 0; c < Math.round(15 * area); c++) { // wandering tunnels
       let x = 20 + ri(s, W - 40), y = 20 + ri(s, H - 40), a = ri(s, ANG);
       const len = 25 + ri(s, 45), r = 7 + ri(s, 9);
       for (let k = 0; k < len; k++) {
-        disc(t, x, y, r + ri(s, 3), DIRT, EMPTY);
+        disc(s, x, y, r + ri(s, 3), DIRT, EMPTY);
         a += ri(s, 71) - 35; x += cos(a) * 5; y += sin(a) * 3.5;
         if (x < 15 || x > W - 15 || y < 15 || y > H - 15) { a += ANG / 2; x = Math.max(15, Math.min(W - 15, x)); y = Math.max(15, Math.min(H - 15, y)); }
       }
     }
-    for (let c = 0; c < 16; c++) { // rocks can't be dug
+    for (let c = 0; c < Math.round(16 * area); c++) { // rocks can't be dug
       let x = 15 + ri(s, W - 30), y = 15 + ri(s, H - 30);
       for (let k = 0; k < 4; k++) {
         const r = 4 + ri(s, 7);
-        disc(t, x, y, r, DIRT, ROCK); disc(t, x, y, r, EMPTY, ROCK);
+        disc(s, x, y, r, DIRT, ROCK); disc(s, x, y, r, EMPTY, ROCK);
         x += ri(s, 17) - 8; y += ri(s, 11) - 5;
       }
     }
@@ -79,76 +90,111 @@ const Sim = (() => {
   }
 
   function rockFree(s, x, y) {
-    for (let j = y - 5; j <= y + 5; j++) for (let i = x - 4; i <= x + 4; i++) if (s.t[j * W + i] === ROCK) return false;
+    for (let j = y - 5; j <= y + 5; j++) for (let i = x - 4; i <= x + 4; i++) if (s.t[j * s.W + i] === ROCK) return false;
     return true;
   }
-  function freeSpot(s, avoid) {
+  function freeSpot(s) { // a random spot well away from everyone alive; if there is none, the farthest one found
     let bx = 0, by = 0, best = -1;
-    for (let n = 0, found = 0; n < 200 && found < 8; n++) {
-      const x = 14 + ri(s, W - 28), y = 14 + ri(s, H - 28);
+    const enough = s.W * 0.35, near = (o, x, y, r) => (o.x - x) * (o.x - x) + (o.y - y) * (o.y - y) < r * r;
+    for (let n = 0, found = 0; n < 400 && found < 40; n++) {
+      const x = 14 + ri(s, s.W - 28), y = 14 + ri(s, s.H - 28);
       if (!rockFree(s, x, y)) continue;
       found++;
-      const dx = x - avoid.x, dy = y - avoid.y, d = dx * dx + dy * dy;
+      let d = 1e9;
+      for (const w of s.w) if (!w.dead) { const dx = x - w.x, dy = y - w.y; d = Math.min(d, dx * dx + dy * dy); }
+      if (s.sheep.some(q => near(q, x, y, 70)) || s.nukes.some(k => near(k, x, y, k.m)) || s.fire.some(f => near({ x: (f.at % (s.W / CELL)) * CELL + 4, y: Math.floor(f.at / (s.W / CELL)) * CELL + 4 }, x, y, 24))) d = 0;
       if (d > best) { best = d; bx = x; by = y; }
+      if (d >= enough * enough) break;
     }
-    if (best < 0) { bx = 20; by = 20; disc(s.t, bx, by, 9, ROCK, EMPTY); }
+    if (best < 0) { bx = 20; by = 20; disc(s, bx, by, 9, ROCK, EMPTY); }
     return { x: bx, y: by };
   }
   function spawn(s, i) {
-    const w = s.w[i], p = freeSpot(s, s.w[1 - i]);
+    const w = s.w[i], p = freeSpot(s);
     carve(s, p.x, p.y, 9);
     w.x = p.x; w.y = p.y; w.vx = w.vy = 0; w.hp = MAXHP; w.dead = 0; w.safe = 60;
-    w.rope = 0; w.beam = 0; w.cool = 0; w.face = p.x < W / 2 ? 1 : -1; w.aim = 0; w.aimT = 0;
+    w.rope = 0; w.beam = 0; w.cool = 0; w.face = p.x < s.W / 2 ? 1 : -1; w.aim = 0; w.aimT = 0;
+    w.sp = 0; w.fr = 0; w.fuel = FUEL; w.jet = 0; if (!w.guns.includes(w.sel)) w.sel = w.guns[0];
     w.ammo = WEAPONS.map(q => q.ammo); w.re = WEAPONS.map(() => 0);
   }
-  const newWorm = () => ({ x: 0, y: 0, vx: 0, vy: 0, hp: 0, dead: 0, safe: 0, face: 1, aim: 0, aimT: 0, prev: 0, sel: 0, cool: 0,
-    beam: 0, kills: 0, ground: 0, walk: 0, digT: 0, rope: 0, rx: 0, ry: 0, rvx: 0, rvy: 0, rl: 0, ammo: [], re: [] });
+  const EVERY = WEAPONS.map((_, k) => k);
+  const newWorm = (guns = EVERY) => ({ guns: guns.slice(), x: 0, y: 0, vx: 0, vy: 0, hp: 0, dead: 0, gone: 0, safe: 0, face: 1, aim: 0, aimT: 0, prev: 0, sel: 0, cool: 0, sp: 0, was: 0, fr: 0, fuel: 0, jet: 0,
+    beam: 0, kills: 0, ground: 0, walk: 0, digT: 0, rope: 0, rt: 0, rx: 0, ry: 0, rvx: 0, rvy: 0, rl: 0, ammo: [], re: [] });
 
+  const COUNT = 180; // three seconds of 3, 2, 1
   function startRound(s) {
-    buildMap(s);
-    s.p = []; s.over = 0; s.winner = -1; s.crate = 0; s.cx = 0; s.cy = 0; s.crateT = 600;
-    for (const w of s.w) { w.kills = 0; w.x = W / 2; w.y = H / 2; }
-    spawn(s, 0); spawn(s, 1);
+    const [W, H] = sizeFor(Math.max(2, s.w.filter(w => !w.gone).length)); // players may have come or gone since the last map
+    if (W !== s.W || H !== s.H) { s.W = W; s.H = H; s.t = new Uint8Array(W * H); }
+    buildMap(s); s.count = COUNT;
+    for (const k of LISTS) s[k] = [];
+    s.flows = []; s.boxT = 420; s.over = 0; s.winner = -1; s.crate = 0; s.cx = 0; s.cy = 0; s.crateT = 600;
+    for (const w of s.w) { w.kills = 0; w.dead = 1; w.x = s.W / 2; w.y = s.H / 2; }
+    s.w.forEach((w, i) => { if (!w.gone) spawn(s, i); });
   }
-  function create(seed) {
-    const s = { tick: 0, rng: seed | 0, round: 0, t: new Uint8Array(W * H), w: [newWorm(), newWorm()], p: [] };
+  function create(seed, players = 2, guns = []) { // guns: which weapons each player brought
+    const [W, H] = sizeFor(players);
+    const s = { tick: 0, rng: seed | 0, round: 0, count: 0, W, H, t: new Uint8Array(W * H), w: Array.from({ length: players }, (_, i) => newWorm(guns[i])), p: [] };
+    for (const k of LISTS) s[k] = [];
     startRound(s);
     return s;
   }
+  // Someone new takes slot i in a match that is under way. Everyone else keeps their place and score.
+  function join(s, i, guns) {
+    s.w[i] = newWorm(guns);
+    if (s.over) { s.round++; startRound(s); } else spawn(s, i);
+    s.count = COUNT;
+  }
+  function pack(s) { // the whole game as text, for sending to someone who joins
+    let map = '', from = 0;
+    for (let i = 1; i <= s.t.length; i++) if (s.t[i] !== s.t[from]) { map += 'WXYZ'[s.t[from]] + (i - from).toString(32); from = i; }
+    return JSON.stringify({ ...s, t: map });
+  }
+  function unpack(text) {
+    const s = JSON.parse(text), t = new Uint8Array(s.W * s.H); let at = 0;
+    for (const [, k, n] of s.t.matchAll(/([WXYZ])([0-9a-v]+)/g)) { const to = at + parseInt(n, 32); t.fill('WXYZ'.indexOf(k), at, to); at = to; }
+    if (at !== t.length || !Array.isArray(s.w) || s.w.length < 2 || s.w.length > MAXP) throw new Error('bad game');
+    s.t = t; return s;
+  }
   function copyInto(dst, src) {
-    const t = dst.t || new Uint8Array(W * H);
+    const t = dst.t && dst.t.length === src.t.length ? dst.t : new Uint8Array(src.t.length);
     Object.assign(dst, src);
     dst.t = t; t.set(src.t);
     dst.w = src.w.map(w => ({ ...w, ammo: w.ammo.slice(), re: w.re.slice() }));
-    dst.p = src.p.map(p => ({ ...p }));
+    for (const k of LISTS) dst[k] = src[k].map(p => ({ ...p }));
+    dst.flows = src.flows.map(f => ({ ...f, q: f.q.slice() }));
     return dst;
   }
   function hash(s) {
     let h = 2166136261;
     const add = v => { h = Math.imul(h ^ v, 16777619); };
     for (let i = 0; i < s.t.length; i++) add(s.t[i]);
-    const nums = [s.tick, s.rng, s.round, s.over, s.winner, s.crate, s.cx, s.cy, s.crateT];
+    const nums = [s.tick, s.rng, s.round, s.over, s.winner, s.crate, s.cx, s.cy, s.crateT, s.boxT, s.count];
     for (const w of s.w) for (const k in w) typeof w[k] === 'number' ? nums.push(w[k]) : nums.push(...w[k]);
-    for (const p of s.p) nums.push(p.k, p.o, p.x, p.y, p.vx, p.vy, p.n);
+    for (const k of LISTS) { nums.push(s[k].length); for (const p of s[k]) nums.push(...Object.values(p)); }
+    for (const f of s.flows) nums.push(f.o, f.left, ...f.q);
     for (const b of new Int32Array(new Float64Array(nums).buffer)) add(b);
     return h >>> 0;
   }
 
   function hurt(s, i, amount, by, ev) {
     const w = s.w[i];
-    if (w.dead || w.safe || s.over) return;
+    if (w.dead || w.safe || w.fr || s.over) return;
     w.hp -= amount;
     ev.push({ e: 'hurt', o: i, x: w.x, y: w.y, n: amount });
     if (w.hp > 0) return;
     w.hp = 0; w.dead = 120; w.rope = 0; w.beam = 0;
     ev.push({ e: 'die', o: i, x: w.x, y: w.y });
-    const killer = by === i ? 1 - i : by;
+    let killer = by;
+    if (by === i) { // blew yourself up: a point to the only rival, or one off your own score
+      if (s.w.length > 2) { w.kills = Math.max(0, w.kills - 1); return; }
+      killer = 1 - i;
+    }
     if (++s.w[killer].kills >= WIN) { s.over = 1; s.winner = killer; }
   }
   function explode(s, x, y, r, dmg, o, ev) {
     carve(s, x, y, r);
     ev.push({ e: 'boom', o, x, y, r });
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < s.w.length; i++) {
       const w = s.w[i], dx = w.x - x, dy = w.y - y, d = Math.sqrt(dx * dx + dy * dy), reach = r + 10;
       if (w.dead || d >= reach) continue;
       const f = 1 - d / reach, m = d || 1;
@@ -156,18 +202,32 @@ const Sim = (() => {
       hurt(s, i, dmg * Math.min(1, f * 1.4), o, ev);
     }
   }
+  const target = (s, i, x, y) => s.w.findIndex((w, j) => j !== i && hits(w, x, y));
   const hits = (w, x, y) => !w.dead && x >= w.x - 4 && x <= w.x + 4 && y >= w.y - 5 && y <= w.y + 5;
 
+  function fireSpecial(s, i, ev) {
+    const w = s.w[i], k = w.sp, a = angle(w), c = cos(a), n = sin(a);
+    if (k === NUKE) { w.fr = FRIDGE; w.rope = 0; w.vx = 0; ev.push({ e: 'siren', o: i, x: w.x, y: w.y }); }
+    else if (k === NAPALM || k === DIRTBOMB) {
+      const kind = k === NAPALM ? CANISTER : CLOD;
+      s.p.push({ k: kind, o: i, x: w.x + c * 5, y: w.y + n * 5, vx: c * SPECIALS[k].speed + w.vx * 0.3, vy: n * SPECIALS[k].speed + w.vy * 0.3, n: 0 });
+      w.vx -= c * SPECIALS[k].recoil; w.vy -= n * SPECIALS[k].recoil;
+      ev.push({ e: 'shot', o: i, k: kind, x: w.x + c * 8, y: w.y + n * 8 });
+    } else { s.sheep.push({ o: i, x: w.x, y: w.y, vx: w.face * 0.8, vy: -1.2, ground: 0, face: w.face, n: 0, tx: w.x, ty: w.y, up: 0 }); ev.push({ e: 'baa', o: i, x: w.x, y: w.y }); }
+    w.sp = 0; w.sel = w.was; w.cool = 20;
+  }
   function fire(s, i, ev) {
     const w = s.w[i], k = w.sel, q = WEAPONS[k];
+    if (k >= SLOT) return;
     if (w.cool || w.re[k] || !w.ammo[k]) return;
     const a = angle(w), c = cos(a), n = sin(a);
     if (k === LASER) {
       let d = 4, x = w.x, y = w.y;
-      for (; d < 600; d++) {
+      for (; d < 800; d++) {
         x = w.x + c * d; y = w.y + n * d;
-        if (hits(s.w[1 - i], x, y)) { hurt(s, 1 - i, 1.3, i, ev); s.w[1 - i].vx += c * 0.04; break; }
-        if (solidAt(s.t, x, y)) { if (w.ammo[k] % 3 === 0) carve(s, x, y, 2); break; }
+        const j = target(s, i, x, y);
+        if (j >= 0) { hurt(s, j, 0.4, i, ev); s.w[j].vx += c * 0.02; break; }
+        if (solidAt(s, x, y)) { if (w.ammo[k] % 2 === 0) carve(s, x + c * 2, y + n * 2, 6); break; }
       }
       w.beam = d;
       ev.push({ e: 'laser', o: i, x, y });
@@ -185,20 +245,22 @@ const Sim = (() => {
   const angle = w => w.face > 0 ? w.aim : ANG / 2 - w.aim;
 
   function stepRope(s, i, ev) {
-    const w = s.w[i], e = s.w[1 - i];
+    const w = s.w[i];
     if (w.rope === 1) {
       w.rvy += 0.03;
       for (let k = 0; k < 6 && w.rope === 1; k++) {
         w.rx += w.rvx / 6; w.ry += w.rvy / 6;
-        if (hits(e, w.rx, w.ry)) w.rope = 3;
-        else if (solidAt(s.t, w.rx, w.ry)) w.rope = 2;
+        const j = target(s, i, w.rx, w.ry);
+        if (j >= 0) { w.rope = 3; w.rt = j; }
+        else if (solidAt(s, w.rx, w.ry)) w.rope = 2;
       }
       if (w.rope > 1) { w.rl = 28; ev.push({ e: 'hook', o: i, x: w.rx, y: w.ry }); }
       const dx = w.rx - w.x, dy = w.ry - w.y;
       if (dx * dx + dy * dy > 260 * 260) w.rope = 0;
     }
+    const e = s.w[w.rt];
     if (w.rope === 3) { if (e.dead) { w.rope = 0; return; } w.rx = e.x; w.ry = e.y; }
-    if (w.rope === 2 && !solidAt(s.t, w.rx, w.ry)) w.rope = 1; // the dirt it held was blown away
+    if (w.rope === 2 && !solidAt(s, w.rx, w.ry)) w.rope = 1; // the dirt it held was blown away
     if (w.rope < 2) return;
     const dx = w.rx - w.x, dy = w.ry - w.y, d = Math.sqrt(dx * dx + dy * dy);
     if (d <= w.rl) return;
@@ -207,35 +269,48 @@ const Sim = (() => {
     if (w.rope === 3) { e.vx -= dx * f * 0.6; e.vy -= dy * f * 0.6; }
   }
 
-  function moveWorm(s, w) {
-    const t = s.t, was = w.ground;
+  function moveWorm(s, w, bounce = 0.2) {
+    const was = w.ground;
     let n = Math.ceil(Math.abs(w.vx)), d = n ? w.vx / n : 0;
     for (; n > 0; n--) {
       const nx = w.x + d;
-      if (!solidBox(t, nx, w.y)) { w.x = nx; continue; }
+      if (!solidBox(s, nx, w.y)) { w.x = nx; continue; }
       let up = 1;
-      while (up <= 3 && solidBox(t, nx, w.y - up)) up++;
-      if (up > 3) { w.vx *= -0.2; break; }
+      while (up <= 3 && solidBox(s, nx, w.y - up)) up++;
+      if (up > 3) { w.vx *= -bounce; break; }
       w.x = nx; w.y -= up;
     }
-    if (was && w.vy >= 0) for (let k = 0; k < 2 && !solidBox(t, w.x, w.y + 1); k++) w.y += 1; // hug slopes
+    if (was && w.vy >= 0) for (let k = 0; k < 2 && !solidBox(s, w.x, w.y + 1); k++) w.y += 1; // hug slopes
     n = Math.ceil(Math.abs(w.vy)); d = n ? w.vy / n : 0;
     for (; n > 0; n--) {
-      if (solidBox(t, w.x, w.y + d)) { w.vy = w.vy > 1.5 ? -w.vy * 0.2 : 0; break; }
+      if (solidBox(s, w.x, w.y + d)) { w.vy = w.vy > 1.5 ? -w.vy * bounce : 0; break; }
       w.y += d;
     }
-    w.ground = solidBox(t, w.x, w.y + 1) ? 1 : 0;
+    w.ground = solidBox(s, w.x, w.y + 1) ? 1 : 0;
   }
 
   function stepWorm(s, i, inp, ev) {
     const w = s.w[i], press = inp & ~w.prev;
     w.prev = inp; w.beam = 0;
+    if (inp & LEFT) { w.gone = 1; w.dead = 1; w.rope = 0; return; }
     if (w.dead) { if (--w.dead === 0) spawn(s, i); return; }
     if (w.safe) w.safe--;
     if (w.cool) w.cool--;
+    if (w.fr) { // riding out a nuke in the fridge
+      if (--w.fr === BLAST_AT) {
+        s.nukes.push({ o: i, x: w.x, y: w.y, r: 0, m: nukeReach(s, w.x, w.y), hit: 0 });
+        w.vx = (ri(s, 2) ? 1 : -1) * (3 + rnd(s) * 1.5); w.vy = -4.2; w.ground = 0;
+        ev.push({ e: 'nuke', o: i, x: w.x, y: w.y });
+      }
+      if (w.fr === 0) w.safe = 30;
+      w.vy = Math.min(5, w.vy + 0.065); if (w.ground) w.vx *= 0.95;
+      moveWorm(s, w, 0.6);
+      return;
+    }
     for (let k = 0; k < WEAPONS.length; k++) if (w.re[k] && --w.re[k] === 0) w.ammo[k] = WEAPONS[k].ammo;
-    if (press & NEXT) w.sel = (w.sel + 1) % WEAPONS.length;
-    if (press & PREV) w.sel = (w.sel + WEAPONS.length - 1) % WEAPONS.length;
+    const slots = w.sp ? [...w.guns, SLOT] : w.guns, at = slots.indexOf(w.sel);
+    if (press & NEXT) w.sel = slots[(at + 1) % slots.length];
+    if (press & PREV) w.sel = slots[(at + slots.length - 1) % slots.length];
 
     const both = (inp & L) && (inp & R), dir = both ? 0 : inp & L ? -1 : inp & R ? 1 : 0;
     if (dir) { w.face = dir; w.walk++; if (w.vx * dir < 0.95) w.vx += dir * (w.ground ? 0.13 : 0.05); } else w.walk = 0;
@@ -248,6 +323,10 @@ const Sim = (() => {
       if (w.rope) { w.rope = 0; if (w.ground) w.vy = -1.8; }
       else if (w.ground) { w.vy = -1.8; w.ground = 0; ev.push({ e: 'jump', o: i, x: w.x, y: w.y }); }
     }
+    // Jetpack: hold jump in the air. Slower than swinging, runs dry, and fills up again when it is off (fastest on the ground).
+    w.jet = (inp & JUMP) && !w.ground && !w.rope && w.fuel >= 1 && w.vy > -1.3 ? 1 : 0;
+    if (w.jet) { w.fuel--; w.vy = Math.max(-1.3, w.vy - 0.15); if (s.tick % 8 === 0) ev.push({ e: 'jet', o: i, x: w.x, y: w.y }); }
+    else if (!(inp & JUMP) || w.ground) w.fuel = Math.min(FUEL, w.fuel + (w.ground ? 0.5 : 0.2));
     if ((press & ROPE) && w.rope < 2) {
       const a = angle(w);
       w.rope = 1; w.rx = w.x; w.ry = w.y; w.rvx = cos(a) * 5.5; w.rvy = sin(a) * 5.5;
@@ -259,8 +338,9 @@ const Sim = (() => {
       carve(s, x, y, 6); w.digT = 7;
       ev.push({ e: 'dig', o: i, x: x + cos(a) * 5, y: y + sin(a) * 5 });
     }
-    if (inp & FIRE) fire(s, i, ev);
-    if (w.dead) return;
+    if (w.sel === SLOT) { if ((press & FIRE) && w.sp && !s.over) fireSpecial(s, i, ev); } // needs a fresh press, so grabbing a crate mid-fight can't set it off
+    else if (inp & FIRE) fire(s, i, ev);
+    if (w.dead || w.fr) return;
     stepRope(s, i, ev);
     w.vy += 0.065;
     if (w.ground && !dir) w.vx *= 0.8; else w.vx *= w.ground ? 0.97 : 0.995;
@@ -270,34 +350,167 @@ const Sim = (() => {
       s.crate = 0; s.crateT = 700 + ri(s, 500); w.hp = Math.min(MAXHP, w.hp + 40);
       ev.push({ e: 'heal', o: i, x: w.x, y: w.y });
     }
+    const b = s.boxes.findIndex(b => Math.abs(w.x - b.x) < 9 && Math.abs(w.y - b.y) < 10);
+    if (b >= 0) {
+      if (w.sel < SLOT) w.was = w.sel;
+      w.sp = s.boxes[b].k; w.sel = SLOT; s.boxes.splice(b, 1);
+      ev.push({ e: 'pick', o: i, x: w.x, y: w.y, k: w.sp });
+    }
+  }
+
+  // ---- napalm: floods the open tunnel cell by cell, eating a bit of the walls
+  function ignite(s, p, x, y, ev) {
+    carve(s, x, y, 7);
+    s.flows.push({ o: p.o, left: 120, q: [Math.floor(y / CELL) * (s.W / CELL) + Math.floor(x / CELL)] });
+    ev.push({ e: 'flame', o: p.o, x, y });
+  }
+  // ---- dirt bomb: puts ground back, leaving a pocket round anyone inside so they can dig out
+  function pileUp(s, p, x, y, ev) {
+    const blobs = [[x, y, 26]];
+    for (let k = 0; k < 4; k++) blobs.push([x + ri(s, 37) - 18, y + ri(s, 37) - 18, 15 + ri(s, 9)]);
+    const bodies = [...s.w.filter(w => !w.dead), ...s.sheep];
+    for (let j = Math.max(0, Math.floor(y - 44)); j <= Math.min(s.H - 1, y + 44); j++) for (let i = Math.max(0, Math.floor(x - 44)); i <= Math.min(s.W - 1, x + 44); i++) {
+      if (s.t[j * s.W + i] !== EMPTY || !blobs.some(b => (i - b[0]) * (i - b[0]) + (j - b[1]) * (j - b[1]) < b[2] * b[2])) continue;
+      if (!bodies.some(w => Math.abs(i - w.x) < 6 && Math.abs(j - w.y) < 7)) s.t[j * s.W + i] = DIRT;
+    }
+    ev.push({ e: 'pile', o: p.o, x, y });
+  }
+  function stepFire(s, ev) {
+    const cw = s.W / CELL, ch = s.H / CELL;
+    for (const f of s.flows) for (let k = 0; k < 2 && f.q.length && f.left > 0;) {
+      const at = f.q.shift(), cx = at % cw, cy = Math.floor(at / cw), x = cx * CELL + 4, y = cy * CELL + 4;
+      if (solidAt(s, x, y) || s.fire.some(c => c.at === at && c.o === f.o)) continue;
+      carve(s, x, y, 7);
+      s.fire.push({ at, o: f.o, n: BURN }); f.left--; k++;
+      if (cx > 0) f.q.push(at - 1);
+      if (cx < cw - 1) f.q.push(at + 1);
+      if (cy < ch - 1) f.q.push(at + cw);
+      if (cy > 0) f.q.push(at - cw);
+    }
+    s.flows = s.flows.filter(f => f.left > 0 && f.q.length);
+    if (!s.fire.length) return;
+    for (let i = 0; i < s.w.length; i++) {
+      const w = s.w[i];
+      if (w.dead) continue;
+      const at = Math.floor(w.y / CELL) * cw + Math.floor(w.x / CELL), c = s.fire.find(c => c.at === at && c.o !== i); // the one who fired it is safe
+      if (c) hurt(s, i, 0.5, c.o, ev);
+    }
+    s.fire = s.fire.filter(c => --c.n > 0 && !solidAt(s, (c.at % cw) * CELL + 4, Math.floor(c.at / cw) * CELL + 4)); // dirt smothers it
+  }
+
+  // ---- nuke: a wave that takes a third of the stage with it
+  function nukeReach(s, x, y) { // near an edge the circle has to be bigger to cover the same share
+    for (let r = 60; ; r += 4) {
+      let area = 0;
+      for (let j = 0; j < s.H; j += 4) { const d = j - y, a = Math.sqrt(Math.max(0, r * r - d * d)); area += 4 * Math.max(0, Math.min(s.W, x + a) - Math.max(0, x - a)); }
+      if (area >= s.W * s.H / 3) return r;
+    }
+  }
+  function stepNuke(s, k, ev) { // returns false once it is spent
+    const { t, W, H } = s, r0 = k.r, r1 = k.r = Math.min(k.m, k.r + 6);
+    for (let y = Math.max(0, Math.ceil(k.y - r1)); y <= Math.min(H - 1, k.y + r1); y++) {
+      const dy = y - k.y, a = Math.sqrt(Math.max(0, r1 * r1 - dy * dy)), b = r0 * r0 > dy * dy ? Math.sqrt(r0 * r0 - dy * dy) - 1 : 0;
+      const wipe = (from, to) => { for (let x = Math.max(0, Math.floor(from)); x <= Math.min(W - 1, to); x++) if (t[y * W + x] === DIRT) t[y * W + x] = EMPTY; };
+      wipe(k.x - a, k.x - b); wipe(k.x + b, k.x + a);
+    }
+    for (let i = 0; i < s.w.length; i++) {
+      const w = s.w[i], dx = w.x - k.x, dy = w.y - k.y, d = Math.sqrt(dx * dx + dy * dy);
+      if (w.dead || i === k.o || d > r1 || (k.hit >> i) & 1) continue;
+      k.hit |= 1 << i;
+      const m = d || 1; w.rope = 0; w.vx += dx / m * 4; w.vy += dy / m * 3 - 1.5;
+      hurt(s, i, 110 - 75 * d / k.m, k.o, ev);
+    }
+    s.sheep = s.sheep.filter(q => { const dx = q.x - k.x, dy = q.y - k.y; return dx * dx + dy * dy > r1 * r1; });
+    return r1 < k.m;
+  }
+
+  // ---- sheep: hops after the owner's best-scoring rival, chewing through dirt. Only a nuke stops it.
+  function sheepPath(s, q, goal) { // shortest way round the rocks: where to head next, and how high to hop
+    const cw = s.W / CELL, ch = s.H / CELL, cell = o => Math.floor(o.y / CELL) * cw + Math.floor(o.x / CELL);
+    const from = cell(q), to = cell(goal), next = new Int32Array(cw * ch).fill(-1), line = [to];
+    const clear = at => {
+      const x = (at % cw) * CELL + 4, y = Math.floor(at / cw) * CELL + 4;
+      for (let dy = -4; dy <= 4; dy += 4) for (let dx = -4; dx <= 4; dx += 4) {
+        const px = x + dx, py = y + dy;
+        if (px < 0 || py < 0 || px >= s.W || py >= s.H || s.t[py * s.W + px] === ROCK) return false;
+      }
+      return true;
+    };
+    next[to] = to;
+    for (let k = 0; k < line.length && next[from] < 0; k++) {
+      const at = line[k], cx = at % cw;
+      for (const n of [cx > 0 ? at - 1 : -1, cx < cw - 1 ? at + 1 : -1, at - cw, at + cw]) {
+        if (n >= 0 && n < cw * ch && next[n] < 0 && (n === from || clear(n))) { next[n] = at; line.push(n); }
+      }
+    }
+    q.tx = goal.x; q.ty = goal.y; q.up = Math.max(0, q.y - goal.y);
+    if (next[from] < 0 || from === to) return;
+    q.up = 0;
+    for (let k = 0, at = from; k < 14 && at !== to; k++) {
+      at = next[at];
+      const y = Math.floor(at / cw) * CELL + 4;
+      // aim two steps ahead on a straight, one at corners
+      if (k === 0 || (k === 1 && at - next[from] === next[from] - from)) { q.tx = (at % cw) * CELL + 4; q.ty = y; }
+      q.up = Math.max(q.up, q.y - y);
+    }
+  }
+  function stepSheep(s, q, ev) { // returns false once it has gone off
+    q.n++;
+    let goal = null;
+    s.w.forEach((w, i) => { if (i !== q.o && !w.dead && (!goal || w.kills > goal.kills)) goal = w; });
+    for (let i = 0; i < s.w.length; i++) {
+      const w = s.w[i];
+      if (i !== q.o && !w.dead && !w.safe && !w.fr && Math.abs(w.x - q.x) < 9 && Math.abs(w.y - q.y) < 10) { explode(s, q.x, q.y, 20, 70, q.o, ev); return false; }
+    }
+    if (goal) {
+      if (q.n % 12 === 1) sheepPath(s, q, goal);
+      const dx = q.tx - q.x, dy = q.ty - q.y, d = Math.sqrt(dx * dx + dy * dy) || 1, ux = dx / d, uy = dy / d;
+      if (Math.abs(dx) > 3) q.face = dx > 0 ? 1 : -1;
+      const digging = solidBox(s, q.x + ux * 4, q.y + uy * 4), flap = !q.ground && q.vy > 0.2 && uy < -0.3; // little wings: it can hop again in mid-air
+      if (digging && q.n % 16 === 0) carve(s, q.x + ux * 5, q.y + uy * 5, 6);
+      if ((q.ground && q.n % 30 === 0) || (flap && q.n % 5 === 0)) {
+        q.vy = flap ? -1.1 : -Math.min(4.4, Math.max(1.3, Math.sqrt(0.13 * (q.up + 6)))); q.ground = 0;
+        ev.push({ e: q.n % 120 === 0 ? 'baa' : 'hop', o: q.o, x: q.x, y: q.y });
+      }
+      const top = digging ? 0.4 : 0.75;
+      q.vx = Math.max(-top, Math.min(top, dx * 0.1));
+      if (digging && uy < -0.3 && q.vy > -0.4) q.vy = -0.4; // holds on while it chews upwards
+    } else q.vx *= 0.8;
+    q.vy = Math.min(4, q.vy + 0.065);
+    moveWorm(s, q);
+    return true;
   }
 
   function stepShot(s, p, ev) { // returns false once spent
     p.n++;
     if (p.k === BAZOOKA) { if (p.n < 40) { p.vx *= 1.025; p.vy *= 1.025; } p.vy += 0.008; }
-    else p.vy += p.k === GRENADE ? 0.055 : 0.012;
+    else p.vy += p.k === GRENADE ? 0.055 : p.k === CANISTER || p.k === CLOD ? 0.04 : 0.012;
     if (p.k === GRENADE && p.n > 110) { explode(s, p.x, p.y, 19, 60, p.o, ev); return false; }
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(p.vx), Math.abs(p.vy))));
     for (let j = 0; j < n; j++) {
       const nx = p.x + p.vx / n, ny = p.y + p.vy / n;
       if (p.k === GRENADE) {
-        const hx = solidAt(s.t, nx, p.y), hy = solidAt(s.t, p.x, ny);
-        if (hx || hy || solidAt(s.t, nx, ny)) {
+        const hx = solidAt(s, nx, p.y), hy = solidAt(s, p.x, ny);
+        if (hx || hy || solidAt(s, nx, ny)) {
           if (hx || !hy) p.vx *= -0.55; else p.vx *= 0.8;
           if (hy || !hx) p.vy *= -0.55; else p.vy *= 0.8;
           break;
         }
       }
       p.x = nx; p.y = ny;
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < s.w.length; i++) {
         if ((i === p.o && p.n < 25) || !hits(s.w[i], nx, ny)) continue;
         if (p.k === BAZOOKA) explode(s, nx, ny, 15, 45, p.o, ev);
+        else if (p.k === CANISTER) ignite(s, p, nx, ny, ev);
+        else if (p.k === CLOD) pileUp(s, p, nx, ny, ev);
         else if (p.k === GRENADE) explode(s, nx, ny, 19, 60, p.o, ev);
         else { s.w[i].vx += p.vx * 0.05; s.w[i].vy += p.vy * 0.05; hurt(s, i, PELLET_DMG[p.k], p.o, ev); }
         return false;
       }
-      if (p.k !== GRENADE && solidAt(s.t, nx, ny)) {
+      if (p.k !== GRENADE && solidAt(s, nx, ny)) {
         if (p.k === BAZOOKA) explode(s, nx, ny, 15, 45, p.o, ev);
+        else if (p.k === CANISTER) ignite(s, p, nx - p.vx / n * 3, ny - p.vy / n * 3, ev);
+        else if (p.k === CLOD) pileUp(s, p, nx, ny, ev);
         else { carve(s, nx, ny, 2); ev.push({ e: 'chip', o: p.o, x: nx, y: ny }); }
         return false;
       }
@@ -305,22 +518,47 @@ const Sim = (() => {
     return true;
   }
 
-  function step(s, a, b, ev) {
+  function step(s, inputs, ev) {
+    if (s.count) { // everything holds still until GO
+      if (s.count % 60 === 0) ev.push({ e: 'beep', o: 0, x: 0, y: 0 });
+      if (--s.count === 0) ev.push({ e: 'go', o: 0, x: 0, y: 0 });
+      s.w.forEach((w, i) => { w.prev = inputs[i]; }); s.tick++;
+      return;
+    }
     if (s.over) {
       s.over++;
-      if (s.over > 120 && ((a & ~s.w[0].prev) | (b & ~s.w[1].prev)) & FIRE) {
-        s.round++; startRound(s); s.w[0].prev = a; s.w[1].prev = b; s.tick++;
+      if (s.over > 120 && inputs.some((n, i) => n & ~s.w[i].prev & FIRE)) {
+        s.round++; startRound(s); s.w.forEach((w, i) => { w.prev = inputs[i]; }); s.tick++;
         return;
       }
     }
-    stepWorm(s, 0, a, ev); stepWorm(s, 1, b, ev);
+    for (let i = 0; i < s.w.length; i++) stepWorm(s, i, inputs[i], ev);
     const shots = s.p; s.p = [];
     const left = shots.filter(p => stepShot(s, p, ev));
     s.p = left;
-    if (s.crate) { if (!solidAt(s.t, s.cx, s.cy + 4)) s.cy += 1; }
-    else if (--s.crateT <= 0) { const p = freeSpot(s, s.w[ri(s, 2)]); carve(s, p.x, p.y, 7); s.crate = 1; s.cx = p.x; s.cy = p.y; }
+    stepFire(s, ev);
+    s.sheep = s.sheep.filter(q => stepSheep(s, q, ev));
+    s.nukes = s.nukes.filter(k => stepNuke(s, k, ev));
+    for (const b of s.boxes) if (!solidAt(s, b.x, b.y + 5)) b.y += 1;
+    if (--s.boxT <= 0) {
+      s.boxT = 420 + ri(s, 360);
+      const luck = rnd(s), k = luck < 0.3 ? NAPALM : luck < 0.55 ? SHEEP : luck < 0.8 ? DIRTBOMB : NUKE;
+      if (s.boxes.length < s.w.length + 1) for (let n = 0; n < 60; n++) {
+        const x = 14 + ri(s, s.W - 28), y = 14 + ri(s, s.H - 28);
+        if (rockFree(s, x, y)) { carve(s, x, y, 7); s.boxes.push({ x, y, k }); break; }
+      }
+    }
+    if (s.crate) { if (!solidAt(s, s.cx, s.cy + 4)) s.cy += 1; }
+    else if (--s.crateT <= 0) { const p = freeSpot(s); carve(s, p.x, p.y, 7); s.crate = 1; s.cx = p.x; s.cy = p.y; }
     s.tick++;
   }
 
-  return { W, H, EMPTY, DIRT, ROCK, WEAPONS, WIN, MAXHP, L, R, U, D, FIRE, JUMP, ROPE, NEXT, PREV, DIG, sin, cos, angle, create, step, copyInto, hash };
+  // What the player is holding, for the displays: name, how full, and whether it is reloading.
+  function gun(w) {
+    if (w.sel >= SLOT) return { name: w.sp ? SPECIALS[w.sp].name : '', full: 1, reloading: false, special: true };
+    const q = WEAPONS[w.sel], re = w.re[w.sel] || 0;
+    return { name: q.name, full: re ? 1 - re / q.reload : w.ammo[w.sel] / q.ammo, reloading: re > 0, special: false };
+  }
+
+  return { gun, SPECIALS, SLOT, CELL, BURN, FRIDGE, BLAST_AT, CANISTER, CLOD, FUEL, MAXP, LEFT, sizeFor, EMPTY, DIRT, ROCK, WEAPONS, WIN, MAXHP, L, R, U, D, FIRE, JUMP, ROPE, NEXT, PREV, DIG, sin, cos, angle, create, join, pack, unpack, step, copyInto, hash };
 })();

@@ -1,35 +1,47 @@
 <!DOCTYPE html><meta charset="utf-8"><title>Leroys sync test</title><pre id="out">running</pre>
 <script src="sim.js"></script><script src="net.js"></script>
 <script>
-// Two sessions over a fake laggy, out-of-order network with random buttons. Both must
-// match a plain replay of the real inputs.
-function match(seed, frames, base, jitter) {
-  let now = 0; const wire = [], S = [];
-  for (const me of [0, 1]) S[me] = new Session(me, seed, m => wire.push({ to: 1 - me, at: now + base + Math.random() * jitter, m: JSON.stringify(m) }));
-  const keys = [0, 0], stats = { boom: 0, die: 0, laser: 0, hook: 0, heal: 0 }; let desync = false;
-  for (; now < frames * 3 && (S[0].frame < frames || S[1].frame < frames); now++) {
-    for (let i = wire.length - 1; i >= 0; i--) if (wire[i].at <= now) { const p = wire.splice(i, 1)[0]; S[p.to].receive(JSON.parse(p.m)); }
-    for (const me of [0, 1]) {
+// Hand everyone a special weapon every 5 seconds, the same way in every copy, so the test covers them.
+{ const real = Sim.step; Sim.step = (s, inp, ev) => { if (s.tick % 300 === 20) s.w.forEach((w, i) => { if (!w.dead && !w.fr) { w.sp = (s.tick / 300 + i | 0) % 4 + 1; w.sel = Sim.SLOT; } }); return real(s, inp, ev); }; }
+</script>
+<script>
+// Sessions over a fake laggy, out-of-order network with random buttons. Everyone must
+// match a plain replay of the inputs the host ended up with, even if a guest drops out.
+function match(seed, count, frames, base, jitter, dropAt) {
+  let now = 0, gone = -1, desync = false;
+  const wire = [], S = [], keys = Array(count).fill(0), stats = { boom: 0, die: 0, hook: 0, pick: 0, nuke: 0, flame: 0, baa: 0, pile: 0, jet: 0 };
+  for (let me = 0; me < count; me++) S[me] = new Session(me, count, seed, (to, m) => wire.push({ from: me, to, at: now + base + Math.random() * jitter, m: JSON.stringify(m) }));
+  const there = () => S.map((s, i) => i).filter(i => i !== gone);
+  for (; now < frames * 3 && there().some(i => S[i].frame < frames); now++) {
+    if (now === dropAt) { gone = count - 1; S[0].drop(gone); }
+    for (let i = wire.length - 1; i >= 0; i--) if (wire[i].at <= now) { const p = wire.splice(i, 1)[0]; if (p.to !== gone && p.from !== gone) S[p.to].receive(p.from, JSON.parse(p.m)); }
+    for (const me of there()) {
       if (Math.random() < 0.15) keys[me] ^= 1 << Math.floor(Math.random() * 10);
       if (S[me].frame < frames) S[me].advance(keys[me], []); else S[me].transmit();
       desync = desync || S[me].desynced;
     }
   }
-  for (const me of [0, 1]) { // deliver everything, then settle
-    for (const p of wire.filter(p => p.to === me).sort((a, b) => a.at - b.at)) S[me].receive(JSON.parse(p.m));
-    if (S[me].wrong < S[me].frame) { const n = S[me].frame; S[me].frame = S[me].wrong; Sim.copyInto(S[me].state, S[me].snaps[S[me].wrong % 64]); while (S[me].frame < n) S[me].run([]); }
+  for (let n = 0; n < 300; n++) { // let the last messages land
+    now++;
+    for (const p of wire.splice(0)) if (p.to !== gone && p.from !== gone) S[p.to].receive(p.from, JSON.parse(p.m));
+    if (n < 5) for (const me of there()) S[me].transmit();
   }
-  const truth = Sim.create(seed), ev = [];
-  for (let f = 0; f < frames; f++) Sim.step(truth, S[0].inputs[0][f], S[1].inputs[1][f], ev);
+  for (const me of there()) S[me].rewind([]);
+  const truth = Sim.create(seed, count), ev = [];
+  for (let f = 0; f < frames; f++) Sim.step(truth, S.map((_, p) => S[0].inputs[p][f] ?? Sim.LEFT), ev);
   for (const e of ev) if (e.e in stats) stats[e.e]++;
-  const h = [S[0].state, S[1].state, truth].map(Sim.hash);
-  return { ok: h[0] === h[1] && h[1] === h[2] && !desync && S[0].frame === frames && S[1].frame === frames, ticks: now, rollbacks: S[0].rollbacks, rounds: truth.round, kills: truth.w.map(w => w.kills), ...stats };
+  const h = Sim.hash(truth);
+  return { ok: there().every(i => S[i].frame === frames && Sim.hash(S[i].state) === h) && !desync, ticks: now, rollbacks: S[0].rollbacks, rounds: truth.round, left: truth.w.filter(w => w.gone).length, kills: truth.w.map(w => w.kills), ...stats };
 }
-setTimeout(() => {
-  const t0 = performance.now(), rows = [];
-  [[1, 0], [3, 2], [6, 4], [12, 8]].forEach(([b, j], i) => { for (let k = 0; k < 3; k++) rows.push({ lag: b + '+' + j, ...match(i * 10 + k + 1, 5000, b, j) }); });
-  const s = Sim.create(5), t1 = performance.now(); for (let i = 0; i < 2000; i++) { const c = Sim.copyInto({}, s); Sim.step(s, 17, 34, []); }
-  window.result = { pass: rows.every(r => r.ok), msPerTick: (performance.now() - t1) / 2000, rows };
-  document.getElementById('out').textContent = (result.pass ? 'PASS' : 'FAIL') + ' ' + Math.round(t1 - t0) + 'ms, ' + result.msPerTick.toFixed(3) + ' ms per tick\n' + rows.map(r => JSON.stringify(r)).join('\n');
+setTimeout(async () => {
+  const t0 = performance.now(), rows = [], jobs = [];
+  for (const n of [2, 3, 4]) for (const [b, j] of [[1, 0], [3, 2], [6, 4]]) for (const drop of n > 2 ? [-1, 900] : [-1]) jobs.push([n, b, j, drop]);
+  for (const [i, [n, b, j, drop]] of jobs.entries()) {
+    rows.push({ players: n, lag: b + '+' + j, dropAt: drop, ...match(i + 1, n, 2500, b, j, drop) });
+    await new Promise(r => setTimeout(r));
+  }
+  const s = Sim.create(5, 4), t1 = performance.now(); for (let i = 0; i < 1000; i++) { Sim.copyInto({}, s); Sim.step(s, [17, 34, 18, 65], []); }
+  window.result = { pass: rows.every(r => r.ok), rows };
+  document.getElementById('out').textContent = (result.pass ? 'PASS' : 'FAIL') + ' ' + Math.round(t1 - t0) + 'ms, ' + ((performance.now() - t1) / 1000).toFixed(3) + ' ms per tick\n' + rows.map(r => JSON.stringify(r)).join('\n');
 }, 50);
 </script>

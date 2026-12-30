@@ -7,70 +7,180 @@ const KEYS = {
 };
 const held = new Set();
 let tapped = 0; // so a tap shorter than one tick still counts
-const readKeys = () => { let b = tapped; tapped = 0; for (const c of held) b |= KEYS[c]; return b; };
+const heldBits = () => [...held].reduce((b, c) => b | KEYS[c], 0);
+const readKeys = w => { const b = tapped | heldBits() | Touch.read(w); tapped = 0; return b; };
 
-let game = null; // { mode, me, names, state, session }
-let snap = false, lastHeard = 0;
+let game = null; // { mode, id, me, names, state, session }
+let snap = false;
+let lobby = null; // host only: { guests: [{ conn, name, heard, player }] }
+let hostConn = null, hostHeard = 0, parcel = null; // parcel: the pieces of a game we are being sent
 
 function show(id) { for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== id; }
 function status(msg, bad) { $('status').textContent = msg; $('status').className = bad ? 'bad' : ''; }
-function menu(msg = '', bad = false) { game = null; Link.close(); show('menu'); status(msg, bad); document.body.classList.remove('playing'); }
+function menu(msg = '', bad = false) {
+  game = lobby = hostConn = parcel = null; Link.close(); Touch.clear(); show('menu'); status(msg, bad);
+  document.body.classList.remove('playing');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
 const cleanName = (n, fallback) => String(n || '').replace(/[^A-Za-z0-9 \-.!?']/g, '').trim().slice(0, 12) || fallback;
 const myName = fallback => cleanName($('name').value, fallback);
 const seed = () => crypto.getRandomValues(new Int32Array(1))[0];
 
-function begin(g) { game = g; snap = true; held.clear(); tapped = 0; acc = 0; lastHeard = performance.now(); show(null); document.body.classList.add('playing'); }
-function practice() { Sound.unlock(); Link.close(); begin({ mode: 'practice', me: 0, names: [myName('PLAYER 1'), 'DUMMY'], state: Sim.create(seed()) }); }
-function online(me, names, sd) {
-  const session = new Session(me, sd, m => Link.send({ ...m, g: sd }));
-  begin({ mode: 'online', me, names, session, state: session.state });
+function begin(g) {
+  game = g; snap = true; View.dress(g.looks); held.clear(); Touch.clear(); tapped = 0; acc = 0; hostHeard = performance.now();
+  show(null); document.body.classList.add('playing'); View.fit();
+}
+// Phones only allow this straight after a tap. iPhones don't allow it at all, which is fine.
+function goFullscreen() {
+  if (!Touch.on || !document.documentElement.requestFullscreen) return;
+  document.documentElement.requestFullscreen().then(() => screen.orientation.lock('landscape')).catch(() => {});
+}
+function practice() {
+  Sound.unlock(); goFullscreen(); Link.close(); $('invite').hidden = true;
+  begin({ mode: 'practice', me: 0, names: [myName('PLAYER 1'), 'DUMMY'], looks: Kit.looks([Kit.mine, Kit.clean(null)]), state: Sim.create(seed(), 2, [Kit.mine.guns]) });
 }
 
-let guestName = 'PLAYER 2';
-const callbacks = isHost => ({
+// ---- hosting
+const names = () => [myName('PLAYER 1'), ...lobby.guests.map((g, i) => cleanName(g.name, 'PLAYER ' + (i + 2)))];
+const kits = () => [Kit.mine, ...lobby.guests.map(g => g.kit)];
+function listPlayers(list, cols) {
+  for (const ul of document.querySelectorAll('.players')) ul.replaceChildren(...list.map((n, i) => {
+    const li = document.createElement('li'); li.textContent = n; li.style.setProperty('--c', View.colors[cols[i]] || '#fff'); return li;
+  }));
+}
+function updateLobby() {
+  const list = names(), cols = Kit.looks(kits()).map(o => o.c);
+  listPlayers(list, cols);
+  $('start').disabled = list.length < 2;
+  $('start').textContent = list.length < 2 ? 'Waiting for players' : `Start with ${list.length} players`;
+  for (const g of lobby.guests) Link.send(g.conn, { t: 'lobby', names: list, cols });
+}
+// Freezes the game while everyone gets an exact copy of it, then the 3, 2, 1 starts.
+const CHUNK = 7000;
+let shares = 0; // so a late piece of an older copy is never mistaken for the new one
+function share(state, list, looks, why) {
+  const id = seed(), text = Sim.pack(state), parts = [];
+  for (let i = 0; i < text.length; i += CHUNK) parts.push(text.slice(i, i + CHUNK));
+  const session = new Session(0, state.w.length, Sim.unpack(text), (p, m) => { const g = lobby && lobby.guests.find(g => g.player === p); if (g) Link.send(g.conn, { ...m, g: id }); });
+  for (const g of lobby.guests) { g.heard = performance.now(); g.missing = new Set(parts.keys()); }
+  for (let p = 1; p < state.w.length; p++) if (!lobby.guests.some(g => g.player === p)) session.drop(p);
+  begin({ mode: 'online', id, me: 0, names: list, looks, session, state: session.state, frozen: why, parts, no: ++shares, sent: -1e9 });
+}
+function startMatch() {
+  lobby.guests.forEach((g, i) => { g.player = i + 1; });
+  share(Sim.create(seed(), lobby.guests.length + 1, kits().map(k => k.guns)), names(), Kit.looks(kits()), 'GETTING EVERYONE READY');
+}
+function addToMatch(g) {
+  g.player = [1, 2, 3].find(p => !lobby.guests.some(o => o !== g && o.player === p));
+  const list = game.names.slice(); list[g.player] = cleanName(g.name, 'PLAYER ' + (g.player + 1));
+  const looks = game.looks.slice(), taken = looks.filter((_, p) => p === 0 || lobby.guests.some(o => o !== g && o.player === p)).map(o => o.c);
+  looks[g.player] = Kit.look(g.kit, taken);
+  Sim.join(game.state, g.player, g.kit.guns);
+  share(game.state, list, looks, list[g.player].toUpperCase() + ' IS JOINING');
+}
+// While frozen: keep sending until every piece has arrived everywhere.
+function whileFrozen(now) {
+  if (now - game.sent < 200) return;
+  game.sent = now;
+  if (!lobby) { Link.send(hostConn, { t: 'alive' }); return; }
+  if (lobby.guests.every(g => !g.missing.size)) { game.frozen = ''; game.parts = null; return; }
+  for (const g of lobby.guests) {
+    if (!g.missing.size) Link.send(g.conn, { t: 'alive' });
+    for (const n of [...g.missing].slice(0, 12)) Link.send(g.conn, { t: 'game', id: game.id, no: game.no, n, of: game.parts.length, d: game.parts[n], names: game.names, looks: game.looks, you: g.player, why: game.frozen });
+  }
+}
+function guestGone(conn) {
+  if (!lobby) return;
+  const g = lobby.guests.find(g => g.conn === conn);
+  if (!g) return;
+  lobby.guests.splice(lobby.guests.indexOf(g), 1);
+  if (!game) { updateLobby(); return; }
+  if (!lobby.guests.length) { menu(game.names.length > 2 ? 'Everyone else left.' : 'The other player left.', true); return; }
+  game.session.drop(g.player); // works while frozen too
+}
+const hosting = {
   ready(code) {
-    $('code').textContent = code;
+    lobby = { guests: [] };
+    $('code').textContent = $('pauseCode').textContent = code; $('invite').hidden = false;
     const web = location.protocol.startsWith('http') && !/^(localhost|127\.)/.test(location.hostname);
     $('copy').textContent = web ? 'Copy invite link' : 'Copy code';
     $('copy').dataset.text = web ? location.href.split('#')[0] + '#' + code : code;
-    show('waiting');
+    show('waiting'); updateLobby();
   },
-  open() { lastHeard = performance.now(); Link.send({ t: 'hello', v: NET_VERSION, name: myName(isHost ? 'PLAYER 1' : 'PLAYER 2') }); if (!isHost) status('Connected. Starting...'); },
-  message(m) {
-    lastHeard = performance.now();
-    if (m.t === 'hello') {
-      if (m.v !== NET_VERSION) { menu('You have different versions of the game. Both reload the page and try again.', true); return; }
-      if (isHost) { guestName = cleanName(m.name, 'PLAYER 2'); startMatch(); }
-    } else if (m.t === 'start' && !isHost) { online(1, [cleanName(m.names[0], 'PLAYER 1'), cleanName(m.names[1], 'PLAYER 2')], m.seed | 0); game.id = m.seed | 0; }
-    else if (m.t === 'i' && game && game.session && m.g === game.id) game.session.receive(m);
+  open() {},
+  message(conn, m) {
+    if (!lobby) return;
+    const g = lobby.guests.find(g => g.conn === conn);
+    if (m.t === 'hello' && !g) {
+      const no = m.v !== NET_VERSION ? 'You have different versions of the game. Everyone reload the page and try again.'
+        : lobby.guests.length >= Sim.MAXP - 1 ? 'That game is full.' : '';
+      if (no) { Link.send(conn, { t: 'no', why: no }); Link.kick(conn); return; }
+      const guest = { conn, name: m.name, kit: Kit.clean(m.kit), heard: performance.now() };
+      lobby.guests.push(guest);
+      if (game) addToMatch(guest); else updateLobby();
+    } else if (g) {
+      g.heard = performance.now();
+      if (m.t === 'hello' && !game) updateLobby(); // our answer got lost
+      if (m.t === 'got' && game && m.id === game.id && g.missing) g.missing.delete(m.n);
+      if (m.t === 'i' && game && m.g === game.id) game.session.receive(g.player, m);
+    }
   },
+  gone: guestGone,
   fail(msg) { menu(msg, true); },
-});
-function startMatch() {
-  const sd = seed(), names = [myName('PLAYER 1'), guestName];
-  Link.send({ t: 'start', seed: sd, names });
-  online(0, names, sd); game.id = sd;
-}
+};
+
+// ---- joining
+const joining = {
+  open(conn) {
+    hostConn = conn; hostHeard = performance.now();
+    const hello = () => { if (hostConn !== conn || game || conn.in) return; Link.send(conn, { t: 'hello', v: NET_VERSION, name: myName(''), kit: Kit.mine }); setTimeout(hello, 700); };
+    hello();
+  },
+  message(conn, m) {
+    hostHeard = performance.now(); conn.in = true;
+    if (m.t === 'no') menu(String(m.why).slice(0, 120), true);
+    else if (m.t === 'lobby' && !game && Array.isArray(m.names)) { listPlayers(m.names.slice(0, Sim.MAXP).map(n => cleanName(n, 'PLAYER')), Array.isArray(m.cols) ? m.cols : []); show('joined'); }
+    else if (m.t === 'game') {
+      if (!(m.of > 0 && m.of <= 300 && m.n >= 0 && m.n < m.of) || !Array.isArray(m.names)) return;
+      if (parcel && m.no < parcel.no) return;
+      Link.send(conn, { t: 'got', id: m.id, n: m.n });
+      if (game && game.id === m.id) return; // already have it all
+      if (!parcel || parcel.id !== m.id) parcel = { id: m.id, no: m.no, d: [], left: m.of };
+      if (parcel.d[m.n] === undefined) { parcel.d[m.n] = String(m.d); parcel.left--; }
+      if (parcel.left) { if (game) game.frozen = String(m.why).slice(0, 40) || 'WAITING'; return; }
+      let state; try { state = Sim.unpack(parcel.d.join('')); } catch { menu('The game could not be loaded. Try joining again.', true); return; }
+      const you = m.you | 0, n = state.w.length, id = m.id;
+      if (you < 1 || you >= n) return;
+      const session = new Session(you, n, state, (p, x) => Link.send(conn, { ...x, g: id }));
+      begin({ mode: 'online', id, me: you, names: Array.from({ length: n }, (_, i) => cleanName(m.names[i], 'PLAYER ' + (i + 1))), looks: Array.from({ length: n }, (_, i) => Kit.cleanLook(m.looks && m.looks[i])), session, state: session.state, frozen: String(m.why).slice(0, 40) || 'WAITING', sent: -1e9 });
+    } else if (m.t === 'i' && game && m.g === game.id) { game.frozen = ''; game.session.receive(0, m); }
+  },
+  gone() { menu(game ? 'The host left, so the match is over.' : 'The host closed the game.', true); },
+  fail(msg) { menu(msg, true); },
+};
 async function connect(job) {
   Sound.unlock();
   try { await job(); } catch (e) { menu(e.message, true); }
 }
-const host = () => { status('Setting up...'); connect(() => Link.host(callbacks(true))); };
+const host = () => { status('Setting up...'); connect(() => Link.host(hosting)); };
 const join = () => {
+  $('invite').hidden = true;
   const code = $('join').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length !== 6) { status('The code has 6 letters or numbers.', true); return; }
-  status('Connecting...'); connect(() => Link.join(code, callbacks(false)));
+  goFullscreen();
+  status('Connecting...'); connect(() => Link.join(code, joining));
 };
 
-const TICK = 1000 / 60;
+// ---- game loop
+const TICK = 1000 / 60, GIVE_UP = 12000;
 let last = performance.now(), acc = 0;
 function tick() {
-  if (!game) return;
-  const ev = [];
-  if (game.mode === 'practice') { Sim.step(game.state, readKeys(), 0, ev); }
+  if (!game || game.frozen) return;
+  const ev = [], keys = readKeys(game.state.w[game.me]);
+  if (game.mode === 'practice') { Sim.step(game.state, [keys, 0], ev); game.state.boxT = Math.min(game.state.boxT, 150); } // plenty of crates to try things out
   else {
-    const s = game.session, keys = readKeys();
-    if (!s.advance(keys, ev)) tapped |= keys & ~[...held].reduce((b, c) => b | KEYS[c], 0); // keep taps for the next tick
+    const s = game.session;
+    if (!s.advance(keys, ev)) tapped |= keys & ~heldBits() & (Sim.FIRE | Sim.JUMP | Sim.ROPE | Sim.NEXT | Sim.PREV | Sim.DIG); // keep taps for the next tick
     if (s.desynced) {
       s.desynced = false;
       console.warn('Games went out of step; starting a new round.');
@@ -78,43 +188,58 @@ function tick() {
     }
   }
   View.events(ev, game.state.tick, game.me);
-  View.particles(game.state.t);
+  View.particles(game.state);
 }
 function loop(now) {
   requestAnimationFrame(loop);
+  if (now - last > 1000) { // we were asleep (tab hidden, phone locked), so don't blame the others
+    hostHeard = now; if (lobby) for (const g of lobby.guests) g.heard = now;
+  }
   acc = Math.min(acc + now - last, 250); last = now;
   while (acc >= TICK) { acc -= TICK; tick(); }
   if (!game) return;
   let note = '';
+  if (game.frozen) { note = game.frozen; whileFrozen(now); }
   if (game.mode === 'online') {
-    const quiet = now - lastHeard;
-    if (quiet > 15000) { menu('Lost connection to the other player.', true); return; }
-    if (quiet > 700 || game.session.stalled > 30) note = 'WAITING FOR ' + game.names[1 - game.me];
+    if (lobby) {
+      for (const g of [...lobby.guests]) if (now - g.heard > GIVE_UP) { Link.send(g.conn, { t: 'no', why: 'You lost connection to the match.' }); Link.kick(g.conn); guestGone(g.conn); if (!game) return; }
+    } else if (now - hostHeard > GIVE_UP) { menu('Lost connection to the host.', true); return; }
+    if (game.session.stalled > 30) note = 'WAITING FOR ' + game.names[game.session.slowest()];
   }
-  View.draw(game.state, game.me, game.names, note, snap); snap = false;
+  View.draw(game.state, game.me, game.names, note, snap, game.frozen); snap = false;
 }
 requestAnimationFrame(loop);
 
+const togglePause = () => { $('pause').hidden = !$('pause').hidden; held.clear(); Touch.clear(); };
+const toggleSound = () => { $('sound').textContent = Sound.toggle() ? 'Sound is off' : 'Sound is on'; };
 addEventListener('keydown', e => {
   if (!game) return;
-  if (e.code === 'Escape') { $('pause').hidden = !$('pause').hidden; held.clear(); return; }
-  if (e.code === 'KeyM' && !e.repeat) { Sound.toggle(); return; }
+  if (e.code === 'Escape') { togglePause(); return; }
+  if (e.code === 'KeyM' && !e.repeat) { toggleSound(); return; }
   if (!(e.code in KEYS) || e.ctrlKey || e.metaKey || !$('pause').hidden) return;
   e.preventDefault();
   if (!e.repeat) { held.add(e.code); tapped |= KEYS[e.code]; }
 });
 addEventListener('keyup', e => held.delete(e.code));
-addEventListener('blur', () => held.clear());
+addEventListener('blur', () => { held.clear(); Touch.clear(); });
 
+for (const b of document.querySelectorAll('[data-look-btn]')) b.onclick = () => View.choose(b.dataset.lookBtn);
+View.start();
 $('host').onclick = host;
 $('joinForm').onsubmit = e => { e.preventDefault(); join(); };
 $('practice').onclick = practice;
-$('cancel').onclick = () => menu();
-$('resume').onclick = () => { $('pause').hidden = true; };
-$('leave').onclick = () => menu();
-$('copy').onclick = async () => {
-  const b = $('copy'), t = b.textContent;
-  try { await navigator.clipboard.writeText(b.dataset.text); b.textContent = 'Copied'; } catch { b.textContent = 'Copy failed, type it out'; }
+$('customise').onclick = () => { show('kit'); Kit.open(); scrollTo(0, 0); };
+$('kitDone').onclick = () => { Kit.save(); show('menu'); };
+$('kitCancel').onclick = () => show('menu');
+$('kitShuffle').onclick = Kit.shuffle;
+$('start').onclick = () => { if (lobby && lobby.guests.length) { goFullscreen(); startMatch(); } };
+$('cancel').onclick = $('leaveLobby').onclick = $('leave').onclick = () => menu();
+$('resume').onclick = $('pauseBtn').onclick = togglePause;
+$('sound').onclick = toggleSound;
+if (Sound.muted) $('sound').textContent = 'Sound is off';
+for (const b of [$('copy'), $('pauseCopy')]) b.onclick = async () => {
+  const t = b.textContent;
+  try { await navigator.clipboard.writeText($('copy').dataset.text); b.textContent = 'Copied'; } catch { b.textContent = 'Copy failed, type it out'; }
   setTimeout(() => { b.textContent = t; }, 1500);
 };
 try { $('name').value = localStorage.getItem('leroys-name') || ''; } catch {}
