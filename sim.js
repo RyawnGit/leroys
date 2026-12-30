@@ -134,9 +134,9 @@ const Sim = (() => {
     for (const w of s.w) { w.kills = 0; w.dead = 1; w.x = s.W / 2; w.y = s.H / 2; }
     s.w.forEach((w, i) => { if (!w.gone) spawn(s, i); });
   }
-  function create(seed, players = 2, guns = [], bots = [], win = WIN) { // guns: which weapons each player brought; bots: skill, or 0 for a person; win: kills needed
+  function create(seed, players = 2, guns = [], bots = [], { win = WIN, ff = 1 } = {}) { // guns: which weapons each player brought; bots: skill, or 0 for a person; win: kills needed; ff: friendly fire, 0 if your own weapons can't hurt you
     const [W, H] = sizeFor(players);
-    const s = { tick: 0, rng: seed | 0, win, round: 0, count: 0, W, H, t: new Uint8Array(W * H), w: Array.from({ length: players }, (_, i) => newWorm(guns[i], bots[i])), p: [] };
+    const s = { tick: 0, rng: seed | 0, win, ff, round: 0, count: 0, W, H, t: new Uint8Array(W * H), w: Array.from({ length: players }, (_, i) => newWorm(guns[i], bots[i])), p: [] };
     for (const k of LISTS) s[k] = [];
     startRound(s);
     return s;
@@ -172,7 +172,7 @@ const Sim = (() => {
     let h = 2166136261;
     const add = v => { h = Math.imul(h ^ v, 16777619); };
     for (let i = 0; i < s.t.length; i++) add(s.t[i]);
-    const nums = [s.tick, s.rng, s.win, s.round, s.over, s.winner, s.crate, s.cx, s.cy, s.crateT, s.boxT, s.count];
+    const nums = [s.tick, s.rng, s.win, s.ff, s.round, s.over, s.winner, s.crate, s.cx, s.cy, s.crateT, s.boxT, s.count];
     for (const w of s.w) for (const k in w) typeof w[k] === 'number' ? nums.push(w[k]) : nums.push(...w[k]);
     for (const k of LISTS) { nums.push(s[k].length); for (const p of s[k]) nums.push(...Object.values(p)); }
     for (const f of s.flows) nums.push(f.o, f.left, ...f.q);
@@ -183,7 +183,7 @@ const Sim = (() => {
   const CREDIT = 300; // ticks
   function hurt(s, i, amount, by, ev) {
     const w = s.w[i];
-    if (w.dead || w.safe || w.fr || w.sh || s.over) return;
+    if (w.dead || w.safe || w.fr || w.sh || s.over || (by === i && !s.ff)) return;
     if (by !== i) { w.hurtBy[by] += Math.min(amount, w.hp); w.hurtAt[by] = s.tick; } // only the health it really took
     w.hp -= amount;
     ev.push({ e: 'hurt', o: i, x: w.x, y: w.y, n: amount });
@@ -207,7 +207,7 @@ const Sim = (() => {
       if (w.dead || w.sh || d >= reach) continue;
       const f = 1 - d / reach, m = d || 1;
       w.vx += dx / m * f * 3; w.vy += (d ? dy / m : -1) * f * 3;
-      hurt(s, i, dmg * Math.min(1, f * 1.4), o, ev);
+      hurt(s, i, Math.min(MAXHP, dmg * Math.min(1, f * 1.4)), o, ev); // Infinity kills anyone it reaches
     }
   }
   const target = (s, i, x, y) => s.w.findIndex((w, j) => j !== i && hits(w, x, y));
@@ -438,7 +438,7 @@ const Sim = (() => {
       if (w.dead || w.sh || i === k.o || d > r1 || (k.hit >> i) & 1) continue;
       k.hit |= 1 << i;
       const m = d || 1; w.rope = 0; w.vx += dx / m * 4; w.vy += dy / m * 3 - 1.5;
-      hurt(s, i, 110 - 75 * d / k.m, k.o, ev);
+      hurt(s, i, MAXHP, k.o, ev); // no one it reaches survives
     }
     s.sheep = s.sheep.filter(q => { const dx = q.x - k.x, dy = q.y - k.y; return dx * dx + dy * dy > r1 * r1; });
     return r1 < k.m;
@@ -457,7 +457,7 @@ const Sim = (() => {
   }
   function stepBomb(s, b, ev) { // returns false once spent
     b.v = Math.min(4.5, b.v + 0.12);
-    const n = Math.ceil(b.v), blast = () => explode(s, b.x, b.y, BOMB, 45, b.o, ev, { e: 'bomb', o: b.o, x: b.x, y: b.y, r: BOMB, c: b.c, d: Math.round(b.left) });
+    const n = Math.ceil(b.v), blast = () => explode(s, b.x, b.y, BOMB, Infinity, b.o, ev, { e: 'bomb', o: b.o, x: b.x, y: b.y, r: BOMB, c: b.c, d: Math.round(b.left) });
     for (let k = 0; k < n; k++) {
       b.y += b.v / n;
       if (s.w.some(w => hits(w, b.x, b.y))) { blast(); return false; }
@@ -506,7 +506,7 @@ const Sim = (() => {
     s.w.forEach((w, i) => { if (i !== q.o && !w.dead && (!goal || w.kills > goal.kills)) goal = w; });
     for (let i = 0; i < s.w.length; i++) {
       const w = s.w[i];
-      if (i !== q.o && !w.dead && !w.safe && !w.fr && !w.sh && Math.abs(w.x - q.x) < 9 && Math.abs(w.y - q.y) < 10) { explode(s, q.x, q.y, 20, 70, q.o, ev); return false; }
+      if (i !== q.o && !w.dead && !w.safe && !w.fr && !w.sh && Math.abs(w.x - q.x) < 9 && Math.abs(w.y - q.y) < 10) { explode(s, q.x, q.y, 20, Infinity, q.o, ev); return false; }
     }
     if (goal) {
       if (q.n % 12 === 1) sheepPath(s, q, goal);
@@ -566,7 +566,8 @@ const Sim = (() => {
 
   // ---- bots: they press the same buttons a player would. They decide from the game alone, so every copy agrees.
   // react: ticks before shooting at someone who comes into view. miss: how far off the aim is. idle: how often they dawdle.
-  const SKILL = [null, { react: 55, miss: 0.2, idle: 0.35 }, { react: 26, miss: 0.09, idle: 0.1 }, { react: 9, miss: 0.025, idle: 0 }];
+  // rest: ticks off the trigger in every 150. lead: aims ahead of someone moving. greed: how far it will go for a crate.
+  const SKILL = [null, { react: 80, miss: 0.3, idle: 0.5, rest: 70, lead: 0, greed: 70 }, { react: 26, miss: 0.09, idle: 0.1, rest: 0, lead: 1, greed: 220 }, { react: 9, miss: 0.025, idle: 0, rest: 0, lead: 1, greed: 220 }];
   const REACH = [[0, 150], [45, 260], [0, 95], [0, 220], [50, 170]], FAVOUR = [SHOTGUN, BAZOOKA, CHAINGUN, GRENADE, LASER]; // by weapon: useful range; and which to try first
   const FLIGHT = [[1e6, 0], [3.3, 0.008], [5, 0.012], [5.5, 0.012], [3, 0.055], [3.4, 0.04]]; // speed and drop, by slot
   const far = (a, b) => { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); };
@@ -614,7 +615,7 @@ const Sim = (() => {
       if (d < best) { best = d; w.bt = j; goal = e; }
     });
     w.bg = 0;
-    if (!w.sp) for (const b of s.boxes) { const d = far(w, b); if (d < loot && d < Math.min(220, best)) { loot = d; goal = b; w.bg = 1; } }
+    if (!w.sp) for (const b of s.boxes) { const d = far(w, b); if (d < loot && d < Math.min(k.greed, best)) { loot = d; goal = b; w.bg = 1; } }
     if (s.crate && w.hp < 60) { goal = { x: s.cx, y: s.cy }; w.bg = 1; }
     if (w.y < s.H * 0.32 && (s.raids.some(r => r.o !== i) || s.bombs.some(b => b.o !== i))) { goal = { x: w.x, y: s.H * 0.5 }; w.bg = 1; } // siren: get underground
     if (goal) botPath(s, i, goal); else { w.bx = w.x; w.by = w.y; }
@@ -656,10 +657,10 @@ const Sim = (() => {
     // aim and shoot, or dig through whatever is in the way
     if (want === SLOT && w.sel === SLOT && alone) tap(FIRE);
     else if (see && want >= 0) {
-      const [v, g] = FLIGHT[want], t = d / v, miss = w.be * k.miss, tx = e.x - w.x + e.vx * t, ty = e.y - w.y + (e.ground ? 0 : e.vy * t * 0.5) - g * t * t / 2, ax = tx - ty * miss, ay = ty + tx * miss;
+      const [v, g] = FLIGHT[want], t = d / v, miss = w.be * k.miss, tx = e.x - w.x + e.vx * t * k.lead, ty = e.y - w.y + (e.ground ? 0 : e.vy * t * 0.5 * k.lead) - g * t * t / 2, ax = tx - ty * miss, ay = ty + tx * miss;
       const side = Math.abs(ax) < 3 ? w.face : ax > 0 ? 1 : -1;
       if (side !== w.face) dir = side; else { if (dir !== side) dir = 0; steer(ax, ay); }
-      if (side === w.face && w.sel === want && w.bs > k.react && off * d < 9) { if (want === SLOT) tap(FIRE); else out |= FIRE; }
+      if (side === w.face && w.sel === want && w.bs > k.react && w.bs % 150 >= k.rest && off * d < 9) { if (want === SLOT) tap(FIRE); else out |= FIRE; }
     } else {
       const wall = w.bk < 0 || solidBox(s, w.x + dx / r * 4, w.y + dy / r * 4);
       if (wall) { steer(w.bk < 0 ? w.bm * 2 : dx, w.bk < 0 ? -2 : dy); if (off < 0.35 && (!dir || dir === w.face)) out |= DIG; }
