@@ -70,10 +70,14 @@ const Kit = (() => {
   }
   function open() { if (!$('kitGuns').children.length) build(); draft = structuredClone(mine); was = isSecret(draft) ? 1 : 0; refresh(); }
   function save() { mine = clean(draft); try { localStorage.setItem('leroys-kit', JSON.stringify(mine)); } catch {} }
-  function shuffle() {
-    const any = n => Math.floor(Math.random() * n), mix = n => [...Array(n).keys()].map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
-    draft.cols = mix(COLORS.length).slice(0, 4); for (const key in ITEMS) draft[key] = any(ITEMS[key].length);
-    refresh();
+  const mix = n => [...Array(n).keys()].map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
+  function random() {
+    const k = { cols: mix(COLORS.length).slice(0, 4), guns: mix(Sim.WEAPONS.length).slice(0, PICKS) };
+    for (const key in ITEMS) k[key] = Math.floor(Math.random() * ITEMS[key].length);
+    return k;
   }
-  return { ITEMS, clean, cleanLook, look, looks, open, save, shuffle, get mine() { return mine; } };
+  function shuffle() { draft = { ...random(), guns: draft.guns }; refresh(); }
+  const BOTS = ['WIGGLES', 'NOODLE', 'SPUD', 'GRUB', 'SQUIRM', 'MUDGE', 'BISCUIT', 'TURNIP'];
+  const crew = () => mix(BOTS.length).slice(0, Sim.MAXP - 1).map(i => ({ name: BOTS[i] + ' BOT', kit: random() })); // three bots, dressed and armed
+  return { ITEMS, clean, cleanLook, look, looks, open, save, shuffle, crew, get mine() { return mine; } };
 })();

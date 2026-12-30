@@ -118,7 +118,8 @@ const Sim = (() => {
     w.ammo = WEAPONS.map(q => q.ammo); w.re = WEAPONS.map(() => 0);
   }
   const EVERY = WEAPONS.map((_, k) => k);
-  const newWorm = (guns = EVERY) => ({ guns: guns.slice(), x: 0, y: 0, vx: 0, vy: 0, hp: 0, dead: 0, gone: 0, safe: 0, face: 1, aim: 0, aimT: 0, prev: 0, sel: 0, cool: 0, sp: 0, was: 0, fr: 0, fuel: 0, jet: 0,
+  // bot: 0 for a person, else skill 1 to 3. The b fields are a bot's memory: target, waypoint, timers (see think).
+  const newWorm = (guns = EVERY, bot = 0) => ({ guns: guns.slice(), bot, bt: -1, bg: 0, bx: 0, by: 0, bn: 0, bs: 0, bk: 0, be: 0, bm: 0, bi: 0, ox: 0, oy: 0, x: 0, y: 0, vx: 0, vy: 0, hp: 0, dead: 0, gone: 0, safe: 0, face: 1, aim: 0, aimT: 0, prev: 0, sel: 0, cool: 0, sp: 0, was: 0, fr: 0, fuel: 0, jet: 0,
     beam: 0, kills: 0, ground: 0, walk: 0, digT: 0, rope: 0, rt: 0, rx: 0, ry: 0, rvx: 0, rvy: 0, rl: 0, ammo: [], re: [] });
 
   const COUNT = 180; // three seconds of 3, 2, 1
@@ -131,9 +132,9 @@ const Sim = (() => {
     for (const w of s.w) { w.kills = 0; w.dead = 1; w.x = s.W / 2; w.y = s.H / 2; }
     s.w.forEach((w, i) => { if (!w.gone) spawn(s, i); });
   }
-  function create(seed, players = 2, guns = []) { // guns: which weapons each player brought
+  function create(seed, players = 2, guns = [], bots = []) { // guns: which weapons each player brought; bots: skill, or 0 for a person
     const [W, H] = sizeFor(players);
-    const s = { tick: 0, rng: seed | 0, round: 0, count: 0, W, H, t: new Uint8Array(W * H), w: Array.from({ length: players }, (_, i) => newWorm(guns[i])), p: [] };
+    const s = { tick: 0, rng: seed | 0, round: 0, count: 0, W, H, t: new Uint8Array(W * H), w: Array.from({ length: players }, (_, i) => newWorm(guns[i], bots[i])), p: [] };
     for (const k of LISTS) s[k] = [];
     startRound(s);
     return s;
@@ -518,6 +519,115 @@ const Sim = (() => {
     return true;
   }
 
+  // ---- bots: they press the same buttons a player would. They decide from the game alone, so every copy agrees.
+  // react: ticks before shooting at someone who comes into view. miss: how far off the aim is. idle: how often they dawdle.
+  const SKILL = [null, { react: 55, miss: 0.2, idle: 0.35 }, { react: 26, miss: 0.09, idle: 0.1 }, { react: 9, miss: 0.025, idle: 0 }];
+  const REACH = [[0, 150], [45, 260], [0, 95], [0, 220], [50, 170]], FAVOUR = [SHOTGUN, BAZOOKA, CHAINGUN, GRENADE, LASER]; // by weapon: useful range; and which to try first
+  const FLIGHT = [[1e6, 0], [3.3, 0.008], [5, 0.012], [5.5, 0.012], [3, 0.055], [3.4, 0.04]]; // speed and drop, by slot
+  const far = (a, b) => { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); };
+  function sees(s, a, b) {
+    const n = Math.ceil(far(a, b) / 3);
+    for (let k = 1; k < n; k++) if (solidAt(s, a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n)) return false;
+    return true;
+  }
+  function burning(s, i, at) { return s.fire.some(c => c.at === at && c.o !== i); }
+  function botPath(s, i, goal) { // cheapest way there: open air, then dirt, never rock or someone else's fire
+    const w = s.w[i], cw = s.W / CELL, ch = s.H / CELL, cell = o => Math.floor(o.y / CELL) * cw + Math.floor(o.x / CELL);
+    const from = cell(w), to = cell(goal), cost = new Int32Array(cw * ch), dist = new Int32Array(cw * ch).fill(1e9), next = new Int32Array(cw * ch).fill(-1), line = [[to]];
+    for (const c of s.fire) if (c.o !== i) cost[c.at] = 99;
+    const price = at => {
+      if (cost[at]) return cost[at];
+      const x = (at % cw) * CELL + 4, y = Math.floor(at / cw) * CELL + 4; let p = 2;
+      for (let dy = -4; dy <= 4; dy += 4) for (let dx = -4; dx <= 4; dx += 4) {
+        const px = x + dx, py = y + dy, t = px < 0 || py < 0 || px >= s.W || py >= s.H ? ROCK : s.t[py * s.W + px];
+        if (t === ROCK) p = 99; else if (t === DIRT && p < 4) p = 4;
+      }
+      return cost[at] = p;
+    };
+    dist[to] = 0;
+    for (let c = 0; c < line.length && dist[from] > c; c++) for (const at of line[c] || []) {
+      if (dist[at] !== c) continue;
+      const cx = at % cw;
+      for (const n of [cx > 0 ? at - 1 : -1, cx < cw - 1 ? at + 1 : -1, at - cw, at + cw]) {
+        if (n < 0 || n >= cw * ch) continue;
+        const p = n === from ? 2 : price(n), d = c + p + (n === at + cw ? 1 : 0); // climbing is a bit dearer
+        if (p < 99 && d < dist[n]) { dist[n] = d; next[n] = at; (line[d] = line[d] || []).push(n); }
+      }
+    }
+    w.bx = goal.x; w.by = goal.y;
+    if (next[from] < 0 || from === to) return;
+    const a = next[from], b = a === to ? a : next[a], at = b - a === a - from ? b : a; // two cells ahead on a straight, one at corners
+    w.bx = (at % cw) * CELL + 4; w.by = Math.floor(at / cw) * CELL + 4;
+  }
+  function botPlan(s, i) { // a few times a second: who to fight and where to go
+    const w = s.w[i], k = SKILL[w.bot];
+    let best = 1e9, goal = null, loot = 1e9;
+    w.bt = -1;
+    s.w.forEach((e, j) => {
+      if (j === i || e.dead) return;
+      const d = far(w, e) * (sees(s, w, e) ? 0.5 : 1) * (e.fr ? 3 : 1);
+      if (d < best) { best = d; w.bt = j; goal = e; }
+    });
+    w.bg = 0;
+    if (!w.sp) for (const b of s.boxes) { const d = far(w, b); if (d < loot && d < Math.min(220, best)) { loot = d; goal = b; w.bg = 1; } }
+    if (s.crate && w.hp < 60) { goal = { x: s.cx, y: s.cy }; w.bg = 1; }
+    if (goal) botPath(s, i, goal); else { w.bx = w.x; w.by = w.y; }
+    if (w.bk < 0) w.bk++; else if (Math.abs(w.x - w.ox) + Math.abs(w.y - w.oy) < 4 && !w.bs && goal) { if (++w.bk > 9) w.bk = -5; } else w.bk = 0; // stuck: scramble for a second
+    w.ox = w.x; w.oy = w.y;
+    if (rnd(s) < 0.35) { w.be = rnd(s) * 2 - 1; w.bm = ri(s, 3) - 1; }
+    w.bi = rnd(s) < k.idle ? 1 : 0;
+    w.bn = 11;
+  }
+  function think(s, i) { // the buttons a bot holds this tick
+    const w = s.w[i], k = SKILL[w.bot], e0 = w.bt;
+    if (w.dead || w.fr || s.over) { w.bs = 0; w.bn = 0; return 0; }
+    if (--w.bn < 0) botPlan(s, i);
+    let out = 0, dir = 0, up = false, off = 9;
+    const tap = b => { if (!(w.prev & b)) out |= b; };
+    const steer = (dx, dy) => { // turn the aim towards a direction; off: how far off it still is
+      const d = Math.sqrt(dx * dx + dy * dy) || 1; off = (cos(w.aim) * dy - sin(w.aim) * Math.abs(dx)) / d;
+      if (Math.abs(off) > 0.012 && !(Math.abs(off) < 0.08 && w.aimT > 5)) out |= off > 0 ? D : U;
+      off = Math.abs(off);
+    };
+    const e = w.bt >= 0 ? s.w[w.bt] : null, d = e ? far(w, e) : 1e9, see = e && !e.dead && !e.safe && !e.fr && d < 260 && sees(s, w, e);
+    w.bs = see && w.bt === e0 ? w.bs + 1 : 0;
+    // which weapon
+    let want = -1;
+    if (w.sp === SHEEP || (w.sp === NUKE && d < 130) || (w.sp && w.sp !== NUKE && see && d > 40 && d < 200)) want = SLOT;
+    else if (see) want = FAVOUR.find(g => w.guns.includes(g) && !w.re[g] && d >= REACH[g][0] && d <= REACH[g][1]) ?? -1;
+    if (want >= 0 && w.sel !== want) tap(NEXT);
+    // where to go
+    const dx = w.bx - w.x, dy = w.by - w.y, r = Math.sqrt(dx * dx + dy * dy) || 1;
+    const here = Math.floor(w.y / CELL) * (s.W / CELL) + Math.floor(w.x / CELL), hot = s.fire.length > 0 && burning(s, i, here);
+    const fight = see && !w.bg && !hot;
+    if (w.bk < 0) { dir = w.bm || w.face; up = true; }
+    else if (!w.bi || hot) {
+      if (!fight || d > 110) { if (Math.abs(dx) > 2) dir = dx > 0 ? 1 : -1; up = dy < -5; }
+      else { up = w.bot > 1 && w.bm > 0; if (want < 0) dir = w.bm; }
+    }
+    const climb = dy < -8 && w.fuel < 40 && w.bk >= 0; // jetpack nearly dry: haul yourself up on the rope
+    // aim and shoot, or dig through whatever is in the way
+    if (want === SLOT && w.sel === SLOT && (w.sp === SHEEP || w.sp === NUKE)) tap(FIRE);
+    else if (see && want >= 0) {
+      const [v, g] = FLIGHT[want], t = d / v, miss = w.be * k.miss, tx = e.x - w.x + e.vx * t, ty = e.y - w.y + (e.ground ? 0 : e.vy * t * 0.5) - g * t * t / 2, ax = tx - ty * miss, ay = ty + tx * miss;
+      const side = Math.abs(ax) < 3 ? w.face : ax > 0 ? 1 : -1;
+      if (side !== w.face) dir = side; else { if (dir !== side) dir = 0; steer(ax, ay); }
+      if (side === w.face && w.sel === want && w.bs > k.react && off * d < 9) { if (want === SLOT) tap(FIRE); else out |= FIRE; }
+    } else {
+      const wall = w.bk < 0 || solidBox(s, w.x + dx / r * 4, w.y + dy / r * 4);
+      if (wall) { steer(w.bk < 0 ? w.bm * 2 : dx, w.bk < 0 ? -2 : dy); if (off < 0.35 && (!dir || dir === w.face)) out |= DIG; }
+      else if (climb && w.rope < 2) { steer(dx * 0.5, -Math.abs(dy)); if (off < 0.15) tap(ROPE); }
+      else if (Math.abs(dx) > 2 && !w.rope) steer(1, 0);
+    }
+    if (dir) out |= dir > 0 ? R : L;
+    if (w.rope > 1) { // let go at the top, or once it pulls the wrong way
+      const hx = w.rx - w.x, hy = w.ry - w.y, h = Math.sqrt(hx * hx + hy * hy);
+      if (hx * dx + hy * dy <= 0 || (h < 44 && w.vy > -0.6) || w.fuel > 85) tap(JUMP);
+    } else if (w.rope) up = false;
+    else if (up) { if (w.ground) { if (w.fuel > 25 || dy > -20) tap(JUMP); } else if (w.fuel > 15 || (w.fuel >= 1 && w.prev & JUMP)) out |= JUMP; }
+    return out;
+  }
+
   function step(s, inputs, ev) {
     if (s.count) { // everything holds still until GO
       if (s.count % 60 === 0) ev.push({ e: 'beep', o: 0, x: 0, y: 0 });
@@ -532,7 +642,7 @@ const Sim = (() => {
         return;
       }
     }
-    for (let i = 0; i < s.w.length; i++) stepWorm(s, i, inputs[i], ev);
+    for (let i = 0; i < s.w.length; i++) stepWorm(s, i, s.w[i].bot ? think(s, i) : inputs[i], ev);
     const shots = s.p; s.p = [];
     const left = shots.filter(p => stepShot(s, p, ev));
     s.p = left;

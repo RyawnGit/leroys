@@ -1,6 +1,6 @@
 // Online play: rollback session (keeps every player's sim in step) and the WebRTC links.
 'use strict';
-const NET_VERSION = 6; // raise whenever sim.js or the messages change
+const NET_VERSION = 7; // raise whenever sim.js or the messages change
 
 // Only button presses are sent. We guess the other players' buttons, and when a
 // guess turns out wrong we rewind to that tick and replay with the real ones.
@@ -11,15 +11,16 @@ class Session {
     this.delay = 2; this.maxAhead = 20;
     this.state = typeof start === 'number' ? Sim.create(start, count) : start;
     this.frame = 0;
-    this.players = Array.from({ length: count }, (_, i) => i);
-    this.inputs = this.players.map(() => Array(this.delay).fill(0)); // real inputs by frame
-    this.confirmed = this.players.map(() => this.delay - 1);         // last frame we have for each player
+    this.all = Array.from({ length: count }, (_, i) => i);
+    this.players = this.all.filter(p => !this.state.w[p].bot); // bots play themselves inside the game, so nothing is sent for them
+    this.inputs = this.all.map(() => Array(this.delay).fill(0)); // real inputs by frame
+    this.confirmed = this.all.map(() => this.delay - 1);         // last frame we have for each player
     this.used = [];                                                  // what we assumed, by frame
     this.wrong = Infinity;
     this.snaps = Array.from({ length: 64 }, () => ({}));
     this.links = new Map();
     for (const p of this.players) if (p !== local && (local === 0 || p === 0))
-      this.links.set(p, { acked: this.players.map(() => this.delay - 1), frame: 0, remoteLead: 0, lead: 0, theirs: new Map() });
+      this.links.set(p, { acked: this.all.map(() => this.delay - 1), frame: 0, remoteLead: 0, lead: 0, theirs: new Map() });
     this.left = new Set();
     this.lastSkip = 0; this.nextHash = 120; this.hashes = new Map(); this.desynced = false;
     this.rollbacks = 0; this.stalled = 0;
@@ -65,7 +66,7 @@ class Session {
   run(ev) {
     const f = this.frame;
     Sim.copyInto(this.snaps[f % 64], this.state);
-    this.used[f] = this.players.map(p => this.inputs[p][Math.min(f, this.confirmed[p])]);
+    this.used[f] = this.all.map(p => this.inputs[p][Math.min(f, this.confirmed[p])]);
     Sim.step(this.state, this.used[f], ev);
     this.frame++;
   }
@@ -78,8 +79,8 @@ class Session {
     }
     this.wrong = Infinity;
   }
-  // The player holding things up, if any.
-  slowest() { return this.players.filter(p => p !== this.local).reduce((a, b) => this.confirmed[b] < this.confirmed[a] ? b : a); }
+  // The player holding things up. With only bots for company, that is yourself.
+  slowest() { return this.players.filter(p => p !== this.local).reduce((a, b) => a === this.local || this.confirmed[b] < this.confirmed[a] ? b : a, this.local); }
   // One tick. Returns false if it had to wait for someone.
   advance(input, ev) {
     for (const p of this.left) while (this.confirmed[p] < this.frame + this.delay) this.put(p, this.confirmed[p] + 1, Sim.LEFT);

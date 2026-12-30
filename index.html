@@ -81,6 +81,7 @@
     <button class="full quiet" id="customise">Customise your Leroy</button>
     <button class="full" id="host">Host a game</button>
     <form id="joinForm"><label for="join">Join with a code</label><div class="row"><input id="join" maxlength="6" autocomplete="off" spellcheck="false"><button>Join</button></div></form>
+    <button class="full" id="bots">Play against bots</button>
     <button class="full quiet" id="practice">Practise alone</button>
     <div><label id="lookLabel">Graphics</label><div class="looks" role="group" aria-labelledby="lookLabel"><button data-look-btn="ink">Zoomer</button><button data-look-btn="classic">Classic</button></div></div>
   </div>
@@ -121,11 +122,24 @@
   <div class="row kitEnd"><button class="quiet" id="kitCancel">Cancel</button><button id="kitDone">Done</button></div>
 </section>
 
+<section class="panel" id="botMenu" hidden>
+  <h2>Play against bots</h2>
+  <div class="stack">
+    <div><p class="kitLabel">How many</p><div class="looks" role="group" aria-label="How many"><button data-bots="alone" data-n="1">1</button><button data-bots="alone" data-n="2">2</button><button data-bots="alone" data-n="3">3</button></div></div>
+    <div><p class="kitLabel">Bot skill</p><div class="looks" role="group" aria-label="Bot skill"><button data-bots="skill" data-n="1">Easy</button><button data-bots="skill" data-n="2">Normal</button><button data-bots="skill" data-n="3">Hard</button></div></div>
+    <div class="row"><button id="botStart" style="flex:1">Start</button><button class="quiet" id="botBack">Back</button></div>
+  </div>
+</section>
+
 <section class="panel" id="waiting" hidden>
   <h2>Give this code to the other players</h2>
   <p id="code"></p>
   <p>Two to four can play, and people can still join once the match is going. Keep this page open.</p>
   <ul class="players"></ul>
+  <div class="stack" style="margin-bottom:20px">
+    <div><p class="kitLabel">Add bots</p><div class="looks" role="group" aria-label="Add bots"><button data-bots="online" data-n="0">None</button><button data-bots="online" data-n="1">1</button><button data-bots="online" data-n="2">2</button><button data-bots="online" data-n="3">3</button></div></div>
+    <div><p class="kitLabel">Bot skill</p><div class="looks" role="group" aria-label="Bot skill"><button data-bots="skill" data-n="1">Easy</button><button data-bots="skill" data-n="2">Normal</button><button data-bots="skill" data-n="3">Hard</button></div></div>
+  </div>
   <button class="full" id="start" disabled></button>
   <div class="row" style="margin-top:12px"><button id="copy">Copy code</button><button class="quiet" id="cancel">Cancel</button></div>
 </section>
@@ -157,7 +171,7 @@
 
 <section class="panel" id="pause" hidden>
   <h2>Menu</h2>
-  <p>The fight carries on while this is open.</p>
+  <p id="pauseNote"></p>
   <div class="row" id="invite" hidden style="margin-bottom:12px;align-items:center"><span>Invite code <b id="pauseCode"></b></span><button class="quiet" id="pauseCopy">Copy</button></div>
   <div class="looks" role="group" aria-label="Graphics" style="margin-bottom:12px"><button data-look-btn="ink">Zoomer</button><button data-look-btn="classic">Classic</button></div>
   <button class="full quiet" id="sound" style="margin-bottom:12px">Sound is on</button>
@@ -165,14 +179,14 @@
 </section>
 
 <!-- raise v on every change, so a browser never mixes old and new files -->
-<script src="sim.js?v=16"></script>
-<script src="net.js?v=16"></script>
-<script src="sound.js?v=16"></script>
-<script src="art-classic.js?v=16"></script>
-<script src="art-ink.js?v=16"></script>
-<script src="view.js?v=16"></script>
-<script src="kit.js?v=16"></script>
-<script src="touch.js?v=16"></script>
-<script src="main.js?v=16"></script>
+<script src="sim.js?v=18"></script>
+<script src="net.js?v=18"></script>
+<script src="sound.js?v=18"></script>
+<script src="art-classic.js?v=18"></script>
+<script src="art-ink.js?v=18"></script>
+<script src="view.js?v=18"></script>
+<script src="kit.js?v=18"></script>
+<script src="touch.js?v=18"></script>
+<script src="main.js?v=18"></script>
 </body>
 </html>

@@ -40,9 +40,25 @@ function practice() {
   begin({ mode: 'practice', me: 0, names: [myName('PLAYER 1'), 'DUMMY'], looks: Kit.looks([Kit.mine, Kit.clean(null)]), state: Sim.create(seed(), 2, [Kit.mine.guns]) });
 }
 
+// ---- bots
+const bots = { alone: 2, online: 0, skill: 2 }; // how many in each kind of game
+try { const b = JSON.parse(localStorage.getItem('leroys-bots')) || {}; if ([1, 2, 3].includes(b.alone)) bots.alone = b.alone; if ([1, 2, 3].includes(b.skill)) bots.skill = b.skill; } catch {}
+function showBots() { for (const b of document.querySelectorAll('[data-bots]')) b.setAttribute('aria-pressed', bots[b.dataset.bots] === +b.dataset.n); }
+for (const b of document.querySelectorAll('[data-bots]')) b.onclick = () => {
+  bots[b.dataset.bots] = +b.dataset.n; showBots();
+  try { localStorage.setItem('leroys-bots', JSON.stringify({ alone: bots.alone, skill: bots.skill })); } catch {}
+  if (lobby && !game) updateLobby();
+};
+function againstBots() {
+  Sound.unlock(); goFullscreen(); $('invite').hidden = true;
+  const crew = Kit.crew().slice(0, bots.alone), all = [Kit.mine, ...crew.map(b => b.kit)];
+  begin({ mode: 'bots', me: 0, names: [myName('PLAYER 1'), ...crew.map(b => b.name)], looks: Kit.looks(all), state: Sim.create(seed(), all.length, all.map(k => k.guns), [0, ...crew.map(() => bots.skill)]) });
+}
+
 // ---- hosting
-const names = () => [myName('PLAYER 1'), ...lobby.guests.map((g, i) => cleanName(g.name, 'PLAYER ' + (i + 2)))];
-const kits = () => [Kit.mine, ...lobby.guests.map(g => g.kit)];
+const crew = () => lobby.crew.slice(0, Math.min(bots.online, Sim.MAXP - 1 - lobby.guests.length)); // people come first
+const names = () => [myName('PLAYER 1'), ...lobby.guests.map((g, i) => cleanName(g.name, 'PLAYER ' + (i + 2))), ...crew().map(b => b.name)];
+const kits = () => [Kit.mine, ...lobby.guests.map(g => g.kit), ...crew().map(b => b.kit)];
 function listPlayers(list, cols) {
   for (const ul of document.querySelectorAll('.players')) ul.replaceChildren(...list.map((n, i) => {
     const li = document.createElement('li'); li.textContent = n; li.style.setProperty('--c', View.colors[cols[i]] || '#fff'); return li;
@@ -52,7 +68,7 @@ function updateLobby() {
   const list = names(), cols = Kit.looks(kits()).map(o => o.c);
   listPlayers(list, cols);
   $('start').disabled = list.length < 2;
-  $('start').textContent = list.length < 2 ? 'Waiting for players' : `Start with ${list.length} players`;
+  $('start').textContent = list.length < 2 ? 'Waiting for players' : crew().length ? `Start with ${lobby.guests.length + 1} player${lobby.guests.length ? 's' : ''} and ${crew().length} bot${crew().length > 1 ? 's' : ''}` : `Start with ${list.length} players`;
   for (const g of lobby.guests) Link.send(g.conn, { t: 'lobby', names: list, cols });
 }
 // Freezes the game while everyone gets an exact copy of it, then the 3, 2, 1 starts.
@@ -68,12 +84,14 @@ function share(state, list, looks, why) {
 }
 function startMatch() {
   lobby.guests.forEach((g, i) => { g.player = i + 1; });
-  share(Sim.create(seed(), lobby.guests.length + 1, kits().map(k => k.guns)), names(), Kit.looks(kits()), 'GETTING EVERYONE READY');
+  const all = kits();
+  share(Sim.create(seed(), all.length, all.map(k => k.guns), all.map((_, i) => i > lobby.guests.length ? bots.skill : 0)), names(), Kit.looks(kits()), 'GETTING EVERYONE READY');
 }
 function addToMatch(g) {
-  g.player = [1, 2, 3].find(p => !lobby.guests.some(o => o !== g && o.player === p));
+  const w = game.state.w, free = [1, 2, 3].filter(p => !lobby.guests.some(o => o !== g && o.player === p));
+  g.player = free.find(p => !w[p] || !w[p].bot) || free[0]; // an empty place, or else a bot makes way
   const list = game.names.slice(); list[g.player] = cleanName(g.name, 'PLAYER ' + (g.player + 1));
-  const looks = game.looks.slice(), taken = looks.filter((_, p) => p === 0 || lobby.guests.some(o => o !== g && o.player === p)).map(o => o.c);
+  const looks = game.looks.slice(), taken = looks.filter((_, p) => p !== g.player && (p === 0 || w[p].bot || lobby.guests.some(o => o !== g && o.player === p))).map(o => o.c);
   looks[g.player] = Kit.look(g.kit, taken);
   Sim.join(game.state, g.player, g.kit.guns);
   share(game.state, list, looks, list[g.player].toUpperCase() + ' IS JOINING');
@@ -95,12 +113,12 @@ function guestGone(conn) {
   if (!g) return;
   lobby.guests.splice(lobby.guests.indexOf(g), 1);
   if (!game) { updateLobby(); return; }
-  if (!lobby.guests.length) { menu(game.names.length > 2 ? 'Everyone else left.' : 'The other player left.', true); return; }
+  if (!lobby.guests.length && !game.state.w.some(w => w.bot)) { menu(game.names.length > 2 ? 'Everyone else left.' : 'The other player left.', true); return; }
   game.session.drop(g.player); // works while frozen too
 }
 const hosting = {
   ready(code) {
-    lobby = { guests: [] };
+    lobby = { guests: [], crew: Kit.crew() }; bots.online = 0; showBots();
     $('code').textContent = $('pauseCode').textContent = code; $('invite').hidden = false;
     const web = location.protocol.startsWith('http') && !/^(localhost|127\.)/.test(location.hostname);
     $('copy').textContent = web ? 'Copy invite link' : 'Copy code';
@@ -175,9 +193,10 @@ const join = () => {
 const TICK = 1000 / 60, GIVE_UP = 12000;
 let last = performance.now(), acc = 0;
 function tick() {
-  if (!game || game.frozen) return;
+  if (!game || game.frozen || (game.mode === 'bots' && !$('pause').hidden)) return;
   const ev = [], keys = readKeys(game.state.w[game.me]);
-  if (game.mode === 'practice') { Sim.step(game.state, [keys, 0], ev); game.state.boxT = Math.min(game.state.boxT, 150); } // plenty of crates to try things out
+  if (game.mode === 'bots') Sim.step(game.state, game.names.map((_, i) => i ? 0 : keys), ev);
+  else if (game.mode === 'practice') { Sim.step(game.state, [keys, 0], ev); game.state.boxT = Math.min(game.state.boxT, 150); } // plenty of crates to try things out
   else {
     const s = game.session;
     if (!s.advance(keys, ev)) tapped |= keys & ~heldBits() & (Sim.FIRE | Sim.JUMP | Sim.ROPE | Sim.NEXT | Sim.PREV | Sim.DIG); // keep taps for the next tick
@@ -210,7 +229,7 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 
-const togglePause = () => { $('pause').hidden = !$('pause').hidden; held.clear(); Touch.clear(); };
+const togglePause = () => { $('pauseNote').textContent = game && game.mode === 'bots' ? 'Paused.' : 'The fight carries on while this is open.'; $('pause').hidden = !$('pause').hidden; held.clear(); Touch.clear(); };
 const toggleSound = () => { $('sound').textContent = Sound.toggle() ? 'Sound is off' : 'Sound is on'; };
 addEventListener('keydown', e => {
   if (!game) return;
@@ -228,11 +247,14 @@ View.start();
 $('host').onclick = host;
 $('joinForm').onsubmit = e => { e.preventDefault(); join(); };
 $('practice').onclick = practice;
+$('bots').onclick = () => { show('botMenu'); showBots(); };
+$('botStart').onclick = againstBots;
+$('botBack').onclick = () => show('menu');
 $('customise').onclick = () => { show('kit'); Kit.open(); scrollTo(0, 0); };
 $('kitDone').onclick = () => { Kit.save(); show('menu'); };
 $('kitCancel').onclick = () => show('menu');
 $('kitShuffle').onclick = Kit.shuffle;
-$('start').onclick = () => { if (lobby && lobby.guests.length) { goFullscreen(); startMatch(); } };
+$('start').onclick = () => { if (lobby && names().length > 1) { goFullscreen(); startMatch(); } };
 $('cancel').onclick = $('leaveLobby').onclick = $('leave').onclick = () => menu();
 $('resume').onclick = $('pauseBtn').onclick = togglePause;
 $('sound').onclick = toggleSound;
