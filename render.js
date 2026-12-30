@@ -104,6 +104,7 @@ const View = (() => {
   }
 
   // ---- drawing
+  const HUD = 58; // extra scroll below the map so the HUD never hides a worm
   let cx = 0, cy = 0;
   function line(x0, y0, x1, y1, color, size = 1) {
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)))), o = size >> 1;
@@ -118,11 +119,12 @@ const View = (() => {
   function draw(s, me, names, note, snap) {
     terrain(s.t);
     const w = s.w[me];
-    const tx = Math.max(0, Math.min(W - VW, w.x - VW / 2)), ty = Math.max(0, Math.min(H - VH, w.y - VH / 2));
+    const tx = Math.max(0, Math.min(W - VW, w.x - VW / 2)), ty = Math.max(0, Math.min(H - VH + HUD, w.y - VH / 2));
     if (snap) { cx = tx; cy = ty; bits = []; heard.clear(); }
     cx += (tx - cx) * 0.18; cy += (ty - cy) * 0.18;
-    const ox = Math.max(0, Math.min(W - VW, Math.round(cx + (Math.random() - 0.5) * shake))), oy = Math.max(0, Math.min(H - VH, Math.round(cy + (Math.random() - 0.5) * shake)));
+    const ox = Math.max(0, Math.min(W - VW, Math.round(cx + (Math.random() - 0.5) * shake))), oy = Math.max(0, Math.min(H - VH + HUD, Math.round(cy + (Math.random() - 0.5) * shake)));
     g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#141017'; g.fillRect(0, 0, VW, VH);
     g.drawImage(land, -ox, -oy);
     g.translate(-ox, -oy);
 
