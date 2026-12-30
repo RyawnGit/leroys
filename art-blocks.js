@@ -175,7 +175,8 @@ precision mediump float; void main() {}`;
       return [x - 4, y - 5, w, h, k, part === 'hat' ? (h === 1 && w > 6 ? 8 : 6.6) : part === 'shades' ? 6.8 : part === 'scarf' ? 6.6 : 5.6];
     });
   }
-  function dress(looks) { who = looks; models = looks.map(o => [model(o, 0), model(o, 1)]); }
+  let hired = [];
+  function dress(looks) { who = looks; models = looks.map(o => [model(o, 0), model(o, 1)]); hired = looks.map(o => [0, 1].map(p => model(Gore.hired(o), p))); }
   dress([0, 1, 2, 3].map(c => ({ c, hair: 0, hat: 0, scarf: 0, shades: 0, bb: 0 })));
   const team = i => TEAM[who[i].c];
   const tall = i => { const o = who[i]; return o.bb ? 3 : o.hat ? (o.hat === 3 || o.hat === 7 ? 5 : 3) : o.hair ? 3 : 0; };
@@ -186,10 +187,17 @@ precision mediump float; void main() {}`;
     [[1, -0.8, 7, 0.9, S1, 1.8], [-1, -0.8, 3, 1.6, WD, 1.6], [3, 0.1, 2.4, 0.9, WD, 1.8]],
     [[-1, -0.9, 4, 2, S2, 2], [3, -0.7, 5, 1.4, S1, 1.6], [0, 1, 1.6, 1.6, GD, 1.4]],
     [[-1, -1, 4, 2.2, S2, 2.2], [3, -1.2, 2, 2.4, '#5f8f4a', 2.4], [0, 1, 1.6, 1.4, WD, 1.4]],
-  ], SPECIAL = [[-1, -1, 5, 2.4, GD, 2.4], [4, -1.4, 1.4, 3.2, RD, 3], [0, 1.2, 1.6, 1.4, BK, 1.4]];
+    [[-2, -1.4, 5, 3, RD, 3], [3, -0.8, 5, 1.4, S1, 1.4], [7.6, -1.2, 1.4, 2.2, S2, 2.2], [0, 1.4, 1.4, 1.6, BK, 1.4], [8.8, -0.5, 1, 1, '#ffc94a', 1]],
+    [[0, -3, 5.4, 1.7, '#c98a45', 1.6], [3.7, -3, 1.7, 5.6, '#c98a45', 1.6], [0, -3, 1.4, 1.7, RD, 1.7], [3.7, 1.2, 1.7, 1.4, RD, 1.7]],
+    [[2, -0.6, 12, 1.1, '#eef2f8', 0.8], [1.2, -1.4, 0.9, 2.7, GD, 2.4], [-2, -0.5, 3.2, 1, BK, 1], [2, 1.6, 12, 1.1, '#cfd6e2', 0.8, -9], [1.2, 0.8, 0.9, 2.7, GD, 2.4, -9], [-2, 1.7, 3.2, 1, BK, 1, -9]],
+  ], SWORD = [[4, -0.7, 16, 1.4, '#eef2f8', 1], [3.2, -1.5, 1, 3, GD, 2.6], [0.6, -0.5, 2.6, 1, BK, 1]], SPECIAL = [[-1, -1, 5, 2.4, GD, 2.4], [4, -1.4, 1.4, 3.2, RD, 3], [0, 1.2, 1.6, 1.4, BK, 1.4]];
   const PACK = [[-6, -2, 3, 5, '#8b93a3', 4], [-6, -1, 3, 1, RD, 4.3]];
   const CRATE = [[-5, -5, 10, 10, '#e0a92e', 10], [-5.4, -5.4, 10.8, 1.6, '#a5681a', 10.8], [-5.4, 3.6, 10.8, 1.8, '#a5681a', 10.8], [-5.4, -5.4, 1.6, 10.8, '#a5681a', 10.8], [3.8, -5.4, 1.6, 10.8, '#a5681a', 10.8]];
-  const ICON = [null, [[-1, -3, 3, 2, BK], [-3, 1, 2, 2, BK], [2, 1, 2, 2, BK], [0, 0, 1, 1, BK]], [[0, -3, 1, 2, RD], [-1, -1, 3, 4, RD], [0, 1, 1, 2, '#ffe07a', 1.4]], [[-3, -2, 5, 3, '#fff'], [2, -2, 1.6, 2, BK], [-2, 1, 1, 2, BK], [1, 1, 1, 2, BK]], [[-2, -2, 5, 5, '#5a3820'], [-3, -1, 7, 3, '#5a3820'], [-1, -2, 2, 2, '#9a6a40', 1.4]], [[-1, -3, 3, 1, RD], [-1, -1, 3, 3, BK], [0, -2, 1, 1, BK], [0, 2, 1, 1, BK]]].map(l => l && l.map(([x, y, w, h, c, d = 1]) => [x, y, w, h, c, d, 5.3]));
+  const ICON = [null, [[-1, -3, 3, 2, BK], [-3, 1, 2, 2, BK], [2, 1, 2, 2, BK], [0, 0, 1, 1, BK]], [[0, -3, 1, 2, RD], [-1, -1, 3, 4, RD], [0, 1, 1, 2, '#ffe07a', 1.4]], [[-3, -2, 5, 3, '#fff'], [2, -2, 1.6, 2, BK], [-2, 1, 1, 2, BK], [1, 1, 1, 2, BK]], [[-2, -2, 5, 5, '#5a3820'], [-3, -1, 7, 3, '#5a3820'], [-1, -2, 2, 2, '#9a6a40', 1.4]], [[-1, -3, 3, 1, RD], [-1, -1, 3, 3, BK], [0, -2, 1, 1, BK], [0, 2, 1, 1, BK]],
+    [[-2, -1, 5, 4, '#fff6c8'], [0, -4, 1, 3, RD, 1.6], [-1, -3, 3, 1, RD, 1.6]], [[-3, -3, 6, 6, '#7b35d6'], [-2, -2, 4, 4, BK, 1.6]],
+    [[-3, -3, 7, 2, RD], [-2, -4, 5, 1, RD], [-3, -1, 1, 2, BK], [3, -1, 1, 2, BK], [-1, 1, 3, 3, '#4c5630']], [[-3, -3, 6, 6, '#3aa7d8'], [-1, -1, 2, 2, '#fff', 1.4]]].map(l => l && l.map(([x, y, w, h, c, d = 1]) => [x, y, w, h, c, d, 5.3]));
+  const TAR = [[-2.5, -2.5, 5, 5, '#3aa7d8', 5], [-3, -0.6, 6, 1.4, '#c8f2ff', 5.6]], CHUTE = [[-9, -24, 18, 3, '#f4f0e6', 10], [-12, -22, 5, 4, RD, 10], [7, -22, 5, 4, RD, 10], [-6, -26, 12, 2, RD, 8], [-10, -18, 0.7, 13, '#d5d9e2', 0.7], [9, -18, 0.7, 13, '#d5d9e2', 0.7]];
+  const RELIC = [[-2.5, -2, 5, 5, GD, 5], [-3, 0, 6, 1, '#fff6c8', 5.6], [-0.6, -6, 1.2, 4, GD, 1.4], [-1.8, -5, 3.6, 1.2, GD, 1.4]], VOID = [[-2.5, -2.5, 5, 5, '#2a1840', 5], [-3, -0.6, 6, 1.4, '#b06cff', 5.6]];
   const MEDIC = [[-4, -4, 8, 8, '#e9e4da', 8], [-1, -3, 2, 6, '#d8303a', 8.6], [-3, -1, 6, 2, '#d8303a', 8.6]];
   const SHEEP = [[-4, -3, 8, 5, '#f4f0e6', 6], [-3, -4, 6, 1, '#fff', 5], [3, -5, 3.4, 3.6, '#6b5560', 4], [4.8, -4, 1, 1, '#fff', 4.5], [-3, 2, 1, 3, '#2a2428', 4], [2, 2, 1, 3, '#2a2428', 4]];
   const PLANE = [[-22, -8, 4, 7, '#4c5630', 2], [-23, -4, 42, 7, '#7d8a4a', 7], [-13, -6, 30, 12, '#7d8a4a', 9], [-12, -6.6, 28, 1, '#aab674', 7], [-9, 0, 13, 2, '#5f6b38', 44], [-23, -3, 5, 1.4, '#5f6b38', 18], [2, -11, 10, 5, '#a9d3e2', 6], [5, -10, 4, 4, '#8fd14f', 6.6], [7, -9, 1.4, 1.4, '#111111', 7.2], [-17, -2, 4, 4, '#f2efe6', 9.4], [-16, -1, 2, 2, RD, 9.8], [12, -4, 3, 3, '#ffffff', 9.6], [13.6, -3, 1.4, 1.6, '#111111', 10], [9, 1, 9, 3, '#15101a', 9.4], [9, 1, 1, 1.4, '#ffffff', 9.9], [11, 1, 1, 1.4, '#ffffff', 9.9], [13, 1, 1, 1.4, '#ffffff', 9.9], [15, 1, 1, 1.4, '#ffffff', 9.9], [19, -2, 3, 4, RD, 4]];
@@ -208,7 +216,11 @@ precision mediump float; void main() {}`;
   function effect(v, fresh) {
     if (v.e === 'chip') scatter(v.x, v.y, 2, 0.8, DUST, 18, 1.2);
     if (!fresh) return;
-    if (v.e === 'boom') { boom(v.x, v.y, v.r, 34); scatter(v.x, v.y, 26, 2.4, DUST, 60, 1.7); scatter(v.x, v.y, 14, 2.8, FIRE, 34, 1.3, 1); shake = Math.min(6, shake + 4); }
+    if (v.e === 'holy') { flash = 0.7; shake = 11; scatter(v.x, v.y, 50, 4, ['#fff6c8', '#ffd23f'], 70, 1.6, 1); }
+    if (v.e === 'slow') { scatter(v.x, v.y, 90, 3.4, ['#8fe3ff', '#3aa7d8', '#ffffff'], 50, 1.8); shake = Math.min(5, shake + 2); }
+    if (v.e === 'bye') scatter(v.x, v.y, 20, 1.2, ['#ffffff', '#cfc7c4'], 30, 1.8);
+    if (v.e === 'hole') scatter(v.x, v.y, 20, 2, ['#a45cff', '#e0c4ff'], 30, 1.2, 1);
+    if (v.e === 'boom' || v.e === 'holy') { boom(v.x, v.y, v.r, v.e === 'holy' ? 80 : 34); scatter(v.x, v.y, 26, 2.4, DUST, 60, 1.7); scatter(v.x, v.y, 14, 2.8, FIRE, 34, 1.3, 1); shake = Math.min(6, shake + 4); }
     if (v.e === 'bomb') { boom(v.x, v.y, v.r, 18); scatter(v.x, v.y, 8, 2.2, DUST, 45, 1.7); shake = Math.min(5, shake + 1.2); }
     if (v.e === 'raid') scatter(v.x, v.y, 16, 1.6, ['#c9ab74', '#93a08f', ...DUST], 40, 1.5);
     if (v.e === 'nuke') { boom(v.x, v.y, 34, 60); flash = 1; shake = 14; }
@@ -244,6 +256,12 @@ precision mediump float; void main() {}`;
       lamp(k.x, k.y, 40, k.r * 1.7 + 30, [1, 0.5, 0.18], 1.6); const n = Math.min(200, Math.floor(k.r * 1.6) + 8);
       for (let i = 0; i < n; i++) { const a = i / n * 6.2832 + (i % 3) * 0.02, r = k.r - (i % 4) * 4, z = 4 + (i * 7) % 5; if (r > 0) box(k.x + Math.cos(a) * r, k.y + Math.sin(a) * r, 6 + (i * 5) % 12, z, z, z, FIRE[i % 4], 1); }
     }
+    for (const h of s.holes) if (near(h.x, h.y, 150)) {
+      const r = View.holeSize(h); lamp(h.x, h.y, 26, 95, [0.6, 0.25, 1], 1.1);
+      for (let i = 0; i < 26; i++) { const [cs, sn] = flat(i / 26 * 6.2832 + h.n * 0.09), q = r * (1.45 + (i % 3) * 0.18), z = r * 0.36; box(h.x + cs * q, h.y + sn * q, 6 + (i * 5) % 7, z, z * 0.7, z, ['#7b35d6', '#a45cff', '#e0c4ff'][i % 3], 1, cs, sn); }
+      for (let i = 0; i < 4; i++) { const [cs, sn] = flat(i * 0.3927); box(h.x, h.y, 1, r * 2, r * 2 * 0.9, 3, '#08040c', 1, cs, sn); }
+      for (const [x, y, k] of View.swirl(h)) { const z = 1 + k * 1.2; box(x, y, 9, z, z, z, k > 0.6 ? '#e0c4ff' : '#a45cff', 1); }
+    }
     if (s.crate) put(MEDIC, s.cx, s.cy);
     for (const b of s.boxes) { put(CRATE, b.x, b.y); put(ICON[b.k], b.x, b.y); }
     for (const p of Gore.parts) if (near(p.x, p.y)) { const c = TEAM[p.c], [cs, sn] = flat(p.a); for (const [x, y, w, h, k] of Gore.PARTS[p.k]) { const u = (x + w / 2) * p.f, v = y + h / 2 - 0.4; box(p.x + u * cs - v * sn, p.y + u * sn + v * cs, p.z, w, h, k === 'K' ? 3.4 : 3, partColour[k] || c[NOSE[k]], 0, cs, sn); } }
@@ -258,6 +276,12 @@ precision mediump float; void main() {}`;
       put(SHEEP, q.x, q.y, Z, q.face); const up = !q.ground && (s.tick >> 2) & 1, y = up ? -7 : -3;
       for (const z of [-4, 4]) put([[-4, y, 4, 2, '#bfd8ee', 1.6], [-6, y + (up ? -2 : 2), 4, 2, '#bfd8ee', 1.6]], q.x, q.y, Z + z, q.face);
     }
+    for (const q of s.mercs) if (near(q.x, q.y, 40)) {
+      const air = !q.n, z = air ? 24 : Z, x = q.x + (air ? Math.sin(s.tick * 0.05) * 3 : 0);
+      put(hired[q.o][Math.abs(q.vx) > 0.2 && (s.tick >> 3) & 1 ? 1 : 0], x, q.y, z, q.face); put(GUNS[3], x + q.face, q.y + 0.6, z + 4.2, 1, q.ax, q.ay);
+      if (air) put(CHUTE, x, q.y, z);
+    }
+    s.w.forEach((q, i) => { if (q.slow && !q.dead) for (const [x, y] of View.drips(q, s.tick)) box(x, y, Z + 6, 1.7, 2.2, 1.7, '#8fe3ff', 1); });
     s.w.forEach((q, i) => {
       if (q.dead) return;
       const [stand, step] = models[i], x = q.x, y = q.y;
@@ -279,7 +303,11 @@ precision mediump float; void main() {}`;
       if (q.rope) { const dx = q.rx - x, dy = q.ry - y, l = Math.sqrt(dx * dx + dy * dy) || 1; box(x + dx / 2, y + dy / 2, Z, l, 0.8, 0.8, '#e0cf9c', 0, dx / l, dy / l); box(q.rx, q.ry, Z, 3, 3, 3, '#ffffff'); }
       if (!q.safe || s.tick % 8 < 5) { put(q.walk && (s.tick >> 3) & 1 ? step : stand, x, y, Z, q.face); put(PACK, x, y, Z, q.face); }
       if (q.jet) { for (let n = 0; n < 5; n++) { const k = 2.6 - n * 0.4; box(x - 4.5 * q.face, y + 4 + n * 1.8 + (s.tick * 7 % 5) * 0.2, Z, k, 2, k, FIRE[n], 1); } lamp(x - 4.5 * q.face, y + 8, 12, 30, [1, 0.5, 0.2], 0.5); }
-      put(q.beam ? GUNS[Sim.LASER] : q.sel >= Sim.SLOT ? SPECIAL : GUNS[q.sel], x + 1 * q.face, y + 0.6, Z + 4.2, 1, cs, sn);
+      if (q.spin) for (const [u, k] of [[0, 1], [3.1416, 1]]) { // two blades and the light they leave behind
+        const t = s.tick * 0.55 + u, [c1, s1] = flat(t); put(SWORD, x, y, Z + 5, 1, c1, s1);
+        for (let n = 1; n < 9; n++) { const [c2, s2] = flat(t - n * 0.15), z = 2.4 - n * 0.24; box(x + c2 * 18, y + s2 * 18, Z + 5, z, z, 0.8, n < 4 ? '#ffffff' : '#9fd4ff', 1, c2, s2); }
+      }
+      if (q.beam || !View.bare(q)) put(q.beam ? GUNS[Sim.LASER] : q.sel >= Sim.SLOT ? SPECIAL : GUNS[q.sel], x + 1 * q.face, y + 0.6, Z + 4.2, 1, cs, sn);
       if (q.beam) {
         const l = q.beam - 7, ex = x + cs * q.beam, ey = y + sn * q.beam; if (l > 0) { box(x + cs * (7 + l / 2), y + sn * (7 + l / 2), Z + 3, l, 2.4, 2.4, '#ff3048', 1, cs, sn); box(x + cs * (7 + l / 2), y + sn * (7 + l / 2), Z + 3.4, l, 1, 2.6, '#ffe3e6', 1, cs, sn); }
         const k = 3 + (s.tick & 1) * 1.4; box(ex, ey, Z + 4, k, k, k, '#ffd0d4', 1, 0.7071, 0.7071); lamp(ex, ey, 16, 40, [1, 0.12, 0.12], 1.1);
@@ -288,8 +316,13 @@ precision mediump float; void main() {}`;
     for (const p of s.p) {
       const l = Math.sqrt(p.vx * p.vx + p.vy * p.vy) || 1, cs = p.vx / l, sn = p.vy / l;
       if (p.k === 1) { put([[-3, -1.5, 6, 3, '#f4f1ea', 3], [3, -1, 2, 2, RD, 2], [-3.6, -2.4, 1.6, 4.8, RD, 1]], p.x, p.y, Z, 1, cs, sn); put([[-6, -1, 3, 2, s.tick & 1 ? '#ffc94a' : '#ff8a2b', 2], [-8, -0.6, 2, 1.2, '#ff7a2a', 1.2]], p.x, p.y, Z, 1, cs, sn, 1, 1); lamp(p.x - cs * 6, p.y - sn * 6, 14, 34, [1, 0.5, 0.2], 0.6); }
+      else if (p.k === Sim.FLAME) { const [u, v] = flat(p.n * 0.3 + p.x), z = 1.6 + p.n * 0.17; box(p.x, p.y, Z, z, z, z, p.n < 6 ? '#fff3b0' : p.n < 13 ? '#ffc94a' : p.n < 20 ? '#ff8a2b' : '#d9462b', 1, u, v); if (p.n % 9 === 0) lamp(p.x, p.y, 14, 42, [1, 0.45, 0.12], 0.7); }
+      else if (p.k === Sim.BOOMERANG) { const [u, v] = flat(p.n * 0.5); put(GUNS[Sim.BOOMERANG].map(([a, b, ...r]) => [a - 3, b + 1, ...r]), p.x, p.y, Z + 4, 1, u, v, 1.35); }
       else if (p.k === Sim.CANISTER) { const [u, v] = flat(p.n * 0.2); put([[-2.5, -1.5, 5, 3, '#c93f2c', 3], [-0.5, -1.6, 1, 3.2, '#ffd76a', 3.2]], p.x, p.y, Z, 1, u, v); }
       else if (p.k === Sim.CLOD) { const [u, v] = flat(p.n * 0.15); put([[-2.5, -2.5, 5, 5, '#7a4e2e', 5]], p.x, p.y, Z, 1, u, v); }
+      else if (p.k === Sim.RELIC) { put(RELIC, p.x, p.y); lamp(p.x, p.y, 16, 34, [1, 0.8, 0.3], p.n > 100 && p.n % 10 < 5 ? 1.2 : 0.6); }
+      else if (p.k === Sim.TAR) { const [u, v] = flat(p.n * 0.12); put(TAR, p.x, p.y, Z, 1, u, v); }
+      else if (p.k === Sim.VOID) { const [u, v] = flat(p.n * 0.12); put(VOID, p.x, p.y, Z, 1, u, v); lamp(p.x, p.y, 16, 30, [0.6, 0.25, 1], 0.8); }
       else if (p.k === 4) { const [u, v] = flat(p.n * 0.12), hot = p.n > 70 && p.n % 10 < 5; box(p.x, p.y, Z, 3, 3, 3, hot ? '#ff5a4a' : '#5f8f4a', hot ? 1 : 0, u, v); }
       else box(p.x - p.vx * 0.3, p.y - p.vy * 0.3, Z + 3, l * 0.7, 0.9, 0.9, '#ffe9a0', 1, cs, sn);
     }
@@ -333,16 +366,18 @@ precision mediump float; void main() {}`;
     if (flash > 0.02) { g.fillStyle = `rgba(255,246,214,${flash * 0.85})`; g.fillRect(0, 0, VW, VH); }
     s.w.forEach((q, i) => {
       if (q.dead) return;
-      if (i !== me) { const [x, y] = project(cam, q.x, q.y - 10 - tall(i)); text(names[i].toUpperCase(), x, y - 4.6, 4.6, team(i)[2]); bar(x - 8, y - 1, 16, 1.5, q.hp / Sim.MAXHP, team(i)[0]); return; }
+      if (i !== me) { const [x, y] = project(cam, q.x, q.y - 10 - tall(i)); text(names[i].toUpperCase(), x, y - 4.6, 4.6, View.tag(s, i)); bar(x - 8, y - 1, 16, 1.5, q.hp / Sim.MAXHP, s.teams ? View.tag(s, i) : team(i)[0]); return; }
       const a = Sim.angle(q), [x, y] = project(cam, q.x + Sim.cos(a) * 24, q.y + Sim.sin(a) * 24);
       for (const [c, k] of [['#1a121a', 0.5], ['#fff', 0]]) { g.fillStyle = c; for (const [u, v, a1, b1] of [[-2.8, -0.35, 1.7, 0.7], [1.1, -0.35, 1.7, 0.7], [-0.35, -2.8, 0.7, 1.7], [-0.35, 1.1, 0.7, 1.7]]) g.fillRect(x + u - k, y + v - k, a1 + 2 * k, b1 + 2 * k); }
     });
-    const end = s.w.length - 1;
-    s.w.forEach((v, i) => {
-      const f = i / end, m = 7 + View.edge, x = m + f * (VW - 2 * m), al = i === 0 ? 'left' : i === end ? 'right' : 'center', c = v.gone ? '#7a7280' : team(i)[2];
-      text(names[i].toUpperCase(), x, 7, 5.6, c, al); text(v.gone ? 'LEFT' : v.kills, x, v.gone ? 15 : 16, v.gone ? 5 : 10, v.gone ? c : '#fff', al);
+    for (const q of s.mercs) { const [x, y] = project(cam, q.x, q.y - (q.n ? 14 : 30)); text('MERC', x, y - 4.6, 4.6, View.tag(s, q.o)); bar(x - 8, y - 1, 16, 1.5, 1 - q.n / Sim.HIRED, '#fff'); }
+    if (w.slow && !w.dead) text('SLOWED ' + Math.ceil(w.slow / 60), VW / 2, 42, 7, '#8fe3ff');
+    const list = View.board(s, names), end = list.length - 1;
+    list.forEach((v, i) => {
+      const f = i / end, m = 7 + View.edge, x = m + f * (VW - 2 * m), al = i === 0 ? 'left' : i === end ? 'right' : 'center', c = v.c;
+      text(v.name.toUpperCase(), x, 7, 5.6, c, al); text(v.score, x, v.gone ? 15 : 16, v.gone ? 5 : 10, v.gone ? c : '#fff', al);
     });
-    text('FIRST TO ' + s.win, VW / 2, end > 1 ? 28 : 7, 5, '#cfc7d6');
+    text('FIRST TO ' + s.win, VW / 2, end > 1 || s.teams ? 28 : 7, 5, '#cfc7d6');
     if (!touch) {
       const q = Sim.gun(w);
       text('LASER', 7, VH - 44.5, 5, '#cfc7d6', 'left'); bar(34, VH - 46, 60, 3, Sim.charge(w), w.re[Sim.LASER] ? '#8a8296' : '#ff5a6a');
@@ -351,7 +386,7 @@ precision mediump float; void main() {}`;
       text(q.name, 7, VH - 17.5, 5.4, q.special ? '#ffd23f' : '#fff', 'left'); bar(7, VH - 12, 87, 3, q.full, q.reloading ? '#8a8296' : '#f2c14e'); if (q.reloading) text('RELOADING', 98, VH - 10.5, 5, '#cfc7d6', 'left');
       const mw = 72, mh = mw * s.H / s.W; View.minimap(g, s, VW - mw - 5, VH - mh - 5, mw, mh);
     }
-    if (s.over) { text(names[s.winner].toUpperCase() + ' WINS!', VW / 2, 80, 20, team(s.winner)[2]); if (s.over > 120) text('PRESS FIRE FOR A NEW MAP', VW / 2, 102, 8, '#fff'); }
+    if (s.over) { const won = View.winner(s, names); text(won.name.toUpperCase() + ' WINS!', VW / 2, 80, 20, won.c); if (s.over > 120) text('PRESS FIRE FOR A NEW MAP', VW / 2, 102, 8, '#fff'); }
     else if (w.dead && !w.gone) text('BACK IN ' + Math.ceil(w.dead / 60), VW / 2, 84, 13, '#fff');
     if (big) text(big, VW / 2, 62, big.length > 4 ? 28 : 38, big === 'GO!' ? '#a6e35a' : '#ffd23f');
     if (note) text(note, VW / 2, 58, 8, '#ffd76a');

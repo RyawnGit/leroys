@@ -17,6 +17,18 @@ const View = (() => {
 
   function dress(looks) { who = looks; art.dress(looks); }
   const landscape = () => innerWidth > innerHeight;
+  // Teams: each has its own colour for scores, names and dots. Without teams everyone goes by their Leroy's colour.
+  const SIDES = [{ name: 'RED TEAM', c: '#ff7a6b' }, { name: 'BLUE TEAM', c: '#74b8ff' }];
+  const tag = (s, i) => s.teams ? SIDES[s.w[i].team].c : art.names[who[i].c];
+  const board = (s, names) => s.teams ? SIDES.map((t, k) => ({ name: names.filter((_, i) => s.w[i].team === k && !s.w[i].gone).join(' + ') || t.name, score: s.score[k], c: t.c, gone: 0 }))
+    : s.w.map((w, i) => ({ name: names[i], score: w.gone ? 'LEFT' : w.kills, c: w.gone ? '#8a7f8a' : tag(s, i), gone: w.gone }));
+  const winner = (s, names) => ({ name: s.teams ? SIDES[s.w[s.winner].team].name : names[s.winner], c: tag(s, s.winner) });
+  function swirl(h) { // bits being dragged into a black hole: where they are, and how near (0 to 1)
+    return Array.from({ length: 44 }, (_, k) => { const near = (k * 0.381 + h.n / 70) % 1, r = 6 + (Sim.GRASP - 6) * (1 - near) ** 1.5, a = k * 2.4 + near * 3.4 + h.n * 0.01; return [h.x + Math.cos(a) * r, h.y + Math.sin(a) * r, near]; });
+  }
+  const holeSize = h => Math.min(1, h.n / 20) * (7 + h.n / 50) * (h.n > Sim.PULL - 20 ? 1 + (h.n - Sim.PULL + 20) / 16 * (h.n % 4 < 2 ? 1 : 0.4) : 1);
+  const drips = (q, tick) => Array.from({ length: 7 }, (_, k) => [q.x + (k * 5) % 11 - 5, q.y - 7 + (tick / 4 + k * 5) % 14]); // goo on someone who is slowed
+  const bare = q => q.spin || (q.sel === Sim.BOOMERANG && !q.ammo[Sim.BOOMERANG]); // nothing in the hand: blades out, or the boomerang is away
   let edge = 0; // how much of the picture's sides the phone controls cover, so the scores can keep clear
   function fit() {
     const touch = document.body.classList.contains('touch');
@@ -47,8 +59,10 @@ const View = (() => {
     const spot = (u, v, r, c) => { for (const [z, k] of [[1.5, '#0d0a0c'], [1, c]]) { g.fillStyle = k; g.beginPath(); g.arc(x + u / s.W * w, y + v / s.H * h, r * z, 0, 7); g.fill(); } };
     if (s.crate) spot(s.cx, s.cy, dot * 0.7, '#fff');
     for (const b of s.boxes) spot(b.x, b.y, dot * 0.7, '#ffd23f');
+    for (const h of s.holes) spot(h.x, h.y, dot * 1.6, '#a45cff');
+    for (const q of s.mercs) spot(q.x, q.y, dot * 0.75, tag(s, q.o));
     for (const q of s.sheep) spot(q.x, q.y, dot * 0.8, '#f4ead0');
-    s.w.forEach((q, i) => { if (!q.dead) spot(q.x, q.y, dot, art.names[who[i].c]); });
+    s.w.forEach((q, i) => { if (!q.dead) spot(q.x, q.y, dot, tag(s, i)); });
   }
 
   const set = (key, v, apply) => { if (shown[key] !== v) { shown[key] = v; apply(v); } };
@@ -82,7 +96,7 @@ const View = (() => {
   const heard = new Map();
   function events(list, tick, me) {
     for (const v of list) {
-      const key = v.e + v.o + (v.e === 'bomb' ? ':' + v.c + ':' + v.d : ''), last = heard.get(key);
+      const key = v.e + v.o + (v.e === 'bomb' ? ':' + v.c + ':' + v.d : v.k === Sim.SLUG ? 'merc' : ''), last = heard.get(key);
       const gap = v.e === 'laser' ? 1 : v.e === 'shot' ? 4 : v.e === 'hurt' || v.e === 'chip' ? 3 : 8;
       // After a rewind the same event can come round again a few ticks off.
       const isNew = last === undefined || Math.abs(tick - last) >= gap;
@@ -91,5 +105,5 @@ const View = (() => {
       if (isNew) { heard.set(key, tick); Sound.play(v, v.o === me); }
     }
   }
-  return { dress, portrait: (o, gun) => art.portrait(o, gun), start: () => setLook(look), choose, fit, minimap, draw, events, particles: s => { Gore.step(s); art.particles(s); }, landscape, get edge() { return edge; }, get pixel() { return !!art.pixel; }, get colors() { return art.colors; } };
+  return { SIDES, tag, board, winner, swirl, holeSize, drips, bare, dress, portrait: (o, gun) => art.portrait(o, gun), start: () => setLook(look), choose, fit, minimap, draw, events, particles: s => { Gore.step(s); art.particles(s); }, landscape, get edge() { return edge; }, get pixel() { return !!art.pixel; }, get colors() { return art.colors; } };
 })();

@@ -46,36 +46,52 @@ function practice() {
 }
 
 // ---- bots
-const bots = { alone: 2, online: 0, skill: 2, win: Sim.WIN, ff: 1 }; // how many in each kind of game, how good, kills to win, and friendly fire
+const bots = { alone: 2, online: 0, skill: 2, win: Sim.WIN, ff: 1, teams: 0 }; // how many in each kind of game, how good, kills to win, friendly fire, and teams
 const WINS = [5, 10, 15, 20, 30];
-try { const b = JSON.parse(localStorage.getItem('leroys-bots')) || {}; if ([1, 2, 3].includes(b.alone)) bots.alone = b.alone; if ([1, 2, 3].includes(b.skill)) bots.skill = b.skill; if (WINS.includes(b.win)) bots.win = b.win; if (b.ff === 0) bots.ff = 0; } catch {}
+try { const b = JSON.parse(localStorage.getItem('leroys-bots')) || {}; if ([1, 2, 3].includes(b.alone)) bots.alone = b.alone; if ([1, 2, 3].includes(b.skill)) bots.skill = b.skill; if (WINS.includes(b.win)) bots.win = b.win; if (b.ff === 0) bots.ff = 0; if (b.teams === 1) bots.teams = 1; } catch {}
 function showBots() { for (const b of document.querySelectorAll('[data-bots]')) b.setAttribute('aria-pressed', bots[b.dataset.bots] === +b.dataset.n); }
 for (const b of document.querySelectorAll('[data-bots]')) b.onclick = () => {
   bots[b.dataset.bots] = +b.dataset.n; showBots();
-  try { localStorage.setItem('leroys-bots', JSON.stringify({ alone: bots.alone, skill: bots.skill, win: bots.win, ff: bots.ff })); } catch {}
+  try { localStorage.setItem('leroys-bots', JSON.stringify({ alone: bots.alone, skill: bots.skill, win: bots.win, ff: bots.ff, teams: bots.teams })); } catch {}
   if (lobby && !game) updateLobby();
 };
 function againstBots() {
   Sound.unlock(); goFullscreen(); $('invite').hidden = true;
   const crew = Kit.crew().slice(0, bots.alone), all = [Kit.mine, ...crew.map(b => b.kit)];
-  begin({ mode: 'bots', me: 0, names: [myName('PLAYER 1'), ...crew.map(b => b.name)], looks: Kit.looks(all), state: Sim.create(seed(), all.length, all.map(k => k.guns), [0, ...crew.map(() => bots.skill)], bots) });
+  begin({ mode: 'bots', me: 0, names: [myName('PLAYER 1'), ...crew.map(b => b.name)], looks: Kit.looks(all), state: Sim.create(seed(), all.length, all.map(k => k.guns), [0, ...crew.map(() => bots.skill)], { ...bots, sides: bots.teams ? all.map((_, i) => i % 2) : null }) });
 }
 
 // ---- hosting
 const crew = () => lobby.crew.slice(0, Math.min(bots.online, Sim.MAXP - 1 - lobby.guests.length)); // people come first
 const names = () => [myName('PLAYER 1'), ...lobby.guests.map((g, i) => cleanName(g.name, 'PLAYER ' + (i + 2))), ...crew().map(b => b.name)];
 const kits = () => [Kit.mine, ...lobby.guests.map(g => g.kit), ...crew().map(b => b.kit)];
-function listPlayers(list, cols) {
+// Teams: whoever has no side yet goes to the smaller one. The host can tap a name to swap it.
+const crowd = () => [lobby, ...lobby.guests, ...crew()];
+function sides() {
+  const all = crowd(), on = t => all.filter(p => p.side === t).length;
+  for (const p of all) if (p.side === undefined) p.side = on(1) < on(0) ? 1 : 0;
+  return all.map(p => p.side);
+}
+let listed = '';
+function listPlayers(list, cols, on = null) {
+  const now = JSON.stringify([list, cols, on, !!lobby, View.colors]); if (now === listed) return; listed = now; // left alone while nothing changes, so a tap is never lost
   for (const ul of document.querySelectorAll('.players')) ul.replaceChildren(...list.map((n, i) => {
-    const li = document.createElement('li'); li.textContent = n; li.style.setProperty('--c', View.colors[cols[i]] || '#fff'); return li;
+    const li = document.createElement('li'), t = on && View.SIDES[on[i]]; li.textContent = n; li.style.setProperty('--c', View.colors[cols[i]] || '#fff');
+    if (t) {
+      const b = document.createElement(lobby ? 'button' : 'span'); b.className = 'squad'; b.textContent = t.name[0] + t.name.slice(1).toLowerCase(); b.style.color = t.c;
+      if (lobby) { b.type = 'button'; b.setAttribute('aria-label', `${n}: ${b.textContent}. Swap team`); b.onclick = () => { const p = lobby && crowd()[i]; if (p) { p.side = 1 - p.side; updateLobby(); } }; }
+      li.append(b);
+    }
+    return li;
   }));
 }
 function updateLobby() {
   const list = names(), cols = Kit.looks(kits()).map(o => o.c);
-  listPlayers(list, cols);
-  $('start').disabled = list.length < 2;
-  $('start').textContent = list.length < 2 ? 'Waiting for players' : crew().length ? `Start with ${lobby.guests.length + 1} player${lobby.guests.length ? 's' : ''} and ${crew().length} bot${crew().length > 1 ? 's' : ''}` : `Start with ${list.length} players`;
-  for (const g of lobby.guests) Link.send(g.conn, { t: 'lobby', names: list, cols, win: bots.win, ff: bots.ff });
+  const on = bots.teams ? sides() : null, lopsided = on && new Set(on).size < 2;
+  listPlayers(list, cols, on); $('teamTip').hidden = !on;
+  $('start').disabled = list.length < 2 || lopsided;
+  $('start').textContent = list.length < 2 ? 'Waiting for players' : lopsided ? 'Both teams need a player' : crew().length ? `Start with ${lobby.guests.length + 1} player${lobby.guests.length ? 's' : ''} and ${crew().length} bot${crew().length > 1 ? 's' : ''}` : `Start with ${list.length} players`;
+  for (const g of lobby.guests) Link.send(g.conn, { t: 'lobby', names: list, cols, win: bots.win, ff: bots.ff, sides: on });
 }
 // Freezes the game while everyone gets an exact copy of it, then the 3, 2, 1 starts.
 const CHUNK = 7000;
@@ -91,7 +107,7 @@ function share(state, list, looks, why) {
 function startMatch() {
   lobby.guests.forEach((g, i) => { g.player = i + 1; });
   const all = kits();
-  share(Sim.create(seed(), all.length, all.map(k => k.guns), all.map((_, i) => i > lobby.guests.length ? bots.skill : 0), bots), names(), Kit.looks(kits()), 'GETTING EVERYONE READY');
+  share(Sim.create(seed(), all.length, all.map(k => k.guns), all.map((_, i) => i > lobby.guests.length ? bots.skill : 0), { ...bots, sides: bots.teams ? sides() : null }), names(), Kit.looks(kits()), 'GETTING EVERYONE READY');
 }
 function addToMatch(g) {
   const w = game.state.w, free = [1, 2, 3].filter(p => !lobby.guests.some(o => o !== g && o.player === p));
@@ -163,7 +179,7 @@ const joining = {
   message(conn, m) {
     hostHeard = performance.now(); conn.in = true;
     if (m.t === 'no') menu(String(m.why).slice(0, 120), true);
-    else if (m.t === 'lobby' && !game && Array.isArray(m.names)) { listPlayers(m.names.slice(0, Sim.MAXP).map(n => cleanName(n, 'PLAYER')), Array.isArray(m.cols) ? m.cols : []); $('joinedWin').textContent = m.win > 0 ? `First to ${m.win | 0} kills, friendly fire ${m.ff ? 'on' : 'off'}. ` : ''; show('joined'); }
+    else if (m.t === 'lobby' && !game && Array.isArray(m.names)) { listPlayers(m.names.slice(0, Sim.MAXP).map(n => cleanName(n, 'PLAYER')), Array.isArray(m.cols) ? m.cols : [], Array.isArray(m.sides) ? m.sides.map(t => t ? 1 : 0) : null); $('joinedWin').textContent = m.win > 0 ? `First to ${m.win | 0} kills, friendly fire ${m.ff ? 'on' : 'off'}. ` : ''; show('joined'); }
     else if (m.t === 'game') {
       if (!(m.of > 0 && m.of <= 300 && m.n >= 0 && m.n < m.of) || !Array.isArray(m.names)) return;
       if (parcel && m.no < parcel.no) return;

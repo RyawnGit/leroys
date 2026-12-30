@@ -2,13 +2,22 @@
 'use strict';
 const Touch = (() => {
   const pad = document.getElementById('touch'), stick = document.getElementById('stick'), knob = document.getElementById('knob');
-  const BTN = { fire: Sim.FIRE, jump: Sim.JUMP, rope: Sim.ROPE, dig: Sim.DIG, swap: Sim.NEXT };
+  const BTN = { fire: Sim.FIRE, jump: Sim.JUMP, rope: Sim.ROPE, dig: Sim.DIG };
   let held = 0, tap = 0, pull = null, aimed = 0; // pull: how far the stick is pushed, -1..1
   let on = false;
   function enable() { if (on) return; on = true; document.body.classList.add('touch'); View.fit(); }
   if (matchMedia('(hover: none) and (pointer: coarse)').matches) enable();
   addEventListener('pointerdown', e => { if (e.pointerType === 'touch') enable(); }, true);
 
+  // The weapon box switches weapons. Holding a special, a tap uses it and a long press switches.
+  const box = document.getElementById('gun'); let press = 0;
+  const letGo = () => { clearTimeout(press); press = 0; box.classList.remove('down'); };
+  box.addEventListener('pointerdown', e => {
+    e.preventDefault(); box.setPointerCapture(e.pointerId); letGo(); box.classList.add('down');
+    if (box.classList.contains('special')) press = setTimeout(() => { press = 0; tap |= Sim.NEXT; }, 400); else tap |= Sim.NEXT;
+  });
+  box.addEventListener('pointerup', () => { if (press) tap |= Sim.FIRE; letGo(); });
+  box.addEventListener('pointercancel', letGo); box.addEventListener('lostpointercapture', letGo);
   for (const b of pad.querySelectorAll('[data-b]')) {
     const bit = BTN[b.dataset.b];
     b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); held |= bit; tap |= bit; b.classList.add('down'); });
@@ -42,7 +51,7 @@ const Touch = (() => {
   new MutationObserver(unzoom).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   new MutationObserver(unzoom).observe(document.getElementById('pause'), { attributes: true, attributeFilter: ['hidden'] });
   if (window.visualViewport) visualViewport.addEventListener('resize', unzoom);
-  function clear() { held = tap = 0; pull = null; id = null; knob.style.transform = ''; }
+  function clear() { letGo(); held = tap = 0; pull = null; id = null; knob.style.transform = ''; }
 
   // The stick points where to aim; pushing it well to one side also walks.
   function read(w) {

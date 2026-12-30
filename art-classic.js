@@ -94,7 +94,8 @@ const ClassicArt = (() => {
     return s;
   }
   let who, sprites;
-  function dress(looks) { who = looks; sprites = looks.map(o => [0, 1].map(pose => [1, -1].map(face => sprite(o, pose, face)))); }
+  let hired = [];
+  function dress(looks) { who = looks; hired = looks.map(o => [0, 1].map(pose => [1, -1].map(face => sprite(Gore.hired(o), pose, face)))); sprites = looks.map(o => [0, 1].map(pose => [1, -1].map(face => sprite(o, pose, face)))); }
   dress([0, 1, 2, 3].map(c => ({ c, hair: 0, hat: 0, scarf: 0, shades: 0, bb: 0 })));
   const team = i => TEAM[who[i].c];
   const tall = i => { const o = who[i]; return o.bb ? 3 : o.hat ? (o.hat === 3 || o.hat === 7 ? 5 : 3) : o.hair ? 3 : 0; }; // lifts the name above the hat
@@ -131,6 +132,10 @@ const ClassicArt = (() => {
   function effect(v, fresh) {
     if (v.e === 'chip') burst(v.x, v.y, 3, 0.8, DUST, 18);
     if (!fresh) return;
+    if (v.e === 'holy') { burst(v.x, v.y, 160, 4.6, ['#fff6c8', '#ffd23f', ...FIRE], 55); shake = 11; }
+    if (v.e === 'slow') { burst(v.x, v.y, 110, 3.4, ['#8fe3ff', '#3aa7d8', '#ffffff'], 45); shake = Math.min(5, shake + 2); }
+    if (v.e === 'bye') burst(v.x, v.y, 24, 1.2, ['#fff', '#cfc7c4'], 30);
+    if (v.e === 'hole') burst(v.x, v.y, 24, 2, ['#a45cff', '#e0c4ff'], 30);
     if (v.e === 'boom') { burst(v.x, v.y, 40, 2.4, FIRE, 32); burst(v.x, v.y, 20, 2, DUST, 50); shake = Math.min(6, shake + 4); }
     if (v.e === 'bomb') { burst(v.x, v.y, 16, 2.3, FIRE, 28); burst(v.x, v.y, 6, 2, DUST, 40); shake = Math.min(5, shake + 1.2); }
     if (v.e === 'raid') burst(v.x, v.y, 20, 1.6, ['#c9ab74', '#93a08f', '#7a4e2e'], 35);
@@ -193,7 +198,17 @@ const ClassicArt = (() => {
       else if (b.k === 2) { px(b.x, b.y - 3, 1, 2, '#d9462b'); px(b.x - 1, b.y - 1, 3, 4, '#d9462b'); px(b.x, b.y + 1, 1, 2, '#ffe07a'); }
       else if (b.k === 5) { px(b.x - 1, b.y - 3, 3, 1, '#d9462b'); px(b.x, b.y - 2, 1, 1, '#15101a'); px(b.x - 1, b.y - 1, 3, 3, '#15101a'); px(b.x, b.y + 2, 1, 1, '#15101a'); }
       else if (b.k === 4) { px(b.x - 2, b.y - 2, 5, 5, '#5a3820'); px(b.x - 3, b.y - 1, 7, 3, '#5a3820'); px(b.x - 1, b.y - 2, 2, 2, '#9a6a40'); }
+      else if (b.k === 6) { px(b.x - 2, b.y - 1, 5, 4, '#fff6c8'); px(b.x, b.y - 4, 1, 3, '#d9462b'); px(b.x - 1, b.y - 3, 3, 1, '#d9462b'); }
+      else if (b.k === 8) { px(b.x - 3, b.y - 3, 7, 2, '#d9462b'); px(b.x - 2, b.y - 4, 5, 1, '#d9462b'); px(b.x - 3, b.y - 1, 1, 2, '#15101a'); px(b.x + 3, b.y - 1, 1, 2, '#15101a'); px(b.x - 1, b.y + 1, 3, 3, '#4c5630'); }
+      else if (b.k === 9) { px(b.x - 3, b.y - 3, 6, 6, '#3aa7d8'); px(b.x - 1, b.y - 1, 2, 2, '#fff'); }
+      else if (b.k === 7) { px(b.x - 3, b.y - 3, 6, 6, '#7b35d6'); px(b.x - 2, b.y - 2, 4, 4, '#15101a'); }
       else { px(b.x - 3, b.y - 2, 5, 3, '#fff'); px(b.x + 2, b.y - 2, 2, 2, '#222'); px(b.x - 2, b.y + 1, 1, 2, '#222'); px(b.x + 1, b.y + 1, 1, 2, '#222'); }
+    }
+    for (const h of s.holes) {
+      const r = View.holeSize(h);
+      for (const [q, k] of [[r * 1.7, '#4a1f86'], [r * 1.4, '#a45cff'], [r, '#08040c']]) for (let y = -Math.ceil(q); y <= q; y++) { const v = Math.floor(Math.sqrt(Math.max(0, q * q - y * y))); if (v) px(h.x - v, h.y + y, v * 2 + 1, 1, k); }
+      for (let i = 0; i < 9; i++) { const a = i * 0.698 + h.n * 0.09; px(h.x + Math.cos(a) * r * 1.5, h.y + Math.sin(a) * r * 1.5, 2, 2, '#e0c4ff'); }
+      for (const [x, y, k] of View.swirl(h)) px(x, y, k > 0.6 ? 2 : 1, k > 0.6 ? 2 : 1, k > 0.6 ? '#e0c4ff' : '#a45cff');
     }
     for (const q of s.sheep) {
       const f = q.face; px(q.x - 4, q.y - 3, 8, 5, '#f4f0e6'); px(q.x - 3, q.y - 4, 6, 1, '#fff'); px(q.x - 3, q.y + 2, 1, 3, '#2a2428'); px(q.x + 2, q.y + 2, 1, 3, '#2a2428');
@@ -208,6 +223,12 @@ const ClassicArt = (() => {
         const r = (f.at * 7 + c * 5 + (s.tick >> 2) * 3) % 11, t = Math.round((inside ? 8 : 4 + r) * h);
         px(x + c * 2, y + 8 - t, 2, t, FIRE[2]); px(x + c * 2, y + (r % 6), 2, Math.round((1 + r % 3) * h), FIRE[1]);
       }
+    }
+    for (const q of s.mercs) {
+      const air = !q.n, x = Math.round(q.x + (air ? Math.sin(s.tick * 0.05) * 3 : 0)), y = Math.round(q.y);
+      if (air) { px(x - 6, y - 26, 12, 2, '#d9462b'); px(x - 9, y - 24, 18, 3, '#f4f0e6'); px(x - 12, y - 22, 5, 4, '#d9462b'); px(x + 7, y - 22, 5, 4, '#d9462b'); line(x - 10, y - 18, x - 2, y - 4, '#d5d9e2'); line(x + 9, y - 18, x + 2, y - 4, '#d5d9e2'); }
+      g.drawImage(hired[q.o][Math.abs(q.vx) > 0.2 ? (s.tick >> 3) & 1 : 0][q.face > 0 ? 0 : 1], x - 4 - OX, y - 5 - OY); line(x + q.ax * 2, y + q.ay * 2, x + q.ax * 7, y + q.ay * 7, '#d5d9e2');
+      const up = q.n ? 0 : 15; text('MERC', x, y - 20 - up, View.tag(s, q.o), 1, 0.5); bar(x - 8, y - 13 - up, 16, 1 - q.n / Sim.HIRED, '#fff');
     }
     s.w.forEach((q, i) => {
       if (q.dead) return;
@@ -232,19 +253,33 @@ const ClassicArt = (() => {
       if (q.jet) { const h = 3 + (s.tick >> 1) % 3; px(bx, y + 3, 3, h, FIRE[2]); px(bx + 1, y + 3, 1, h - 1, FIRE[1]); }
       px(bx, y - 2, 3, 5, '#8b93a3'); px(bx, y - 1, 3, 1, '#d9462b');
       if (!q.safe || s.tick % 8 < 5) g.drawImage(sprites[i][q.walk ? (s.tick >> 3) & 1 : 0][q.face > 0 ? 0 : 1], x - 4 - OX, y - 5 - OY);
-      line(x + c * 2, y + n * 2, x + c * 7, y + n * 7, '#d5d9e2', !q.beam && (q.sel === 1 || q.sel === 4) ? 2 : 1);
+      if (q.spin) for (const u of [0, 3.1416]) {
+        const t = s.tick * 0.55 + u; for (let n = 1; n < 9; n++) px(x + Math.cos(t - n * 0.15) * 18, y + Math.sin(t - n * 0.15) * 18, n < 4 ? 2 : 1, n < 4 ? 2 : 1, n < 4 ? '#fff' : '#9fd4ff');
+        line(x + Math.cos(t) * 4, y + Math.sin(t) * 4, x + Math.cos(t) * 20, y + Math.sin(t) * 20, '#eef2f8'); px(x + Math.cos(t) * 4 - 1, y + Math.sin(t) * 4 - 1, 2, 2, '#ffd23f');
+      }
+      if (!q.beam && View.bare(q)) {}
+      else if (!q.beam && q.sel === Sim.KATANAS) for (const v of [0, 3]) { line(x + c * 3, y + v + n * 3, x + c * 13, y + v + n * 13, v ? '#aeb6c4' : '#eef2f8'); px(x + c * 3, y + v + n * 3, 1, 1, '#ffd23f'); }
+      else if (!q.beam && q.sel === Sim.BOOMERANG) { const f = q.face; line(x + f * 3, y - 3, x + f * 7, y - 3, '#c98a45', 2); line(x + f * 7, y - 3, x + f * 7, y + 1, '#c98a45', 2); px(x + f * 3 - 1, y - 4, 1, 2, '#d9462b'); }
+      else if (!q.beam && q.sel === Sim.FLAME) { line(x + c * 1, y + n * 1, x + c * 5, y + n * 5, '#d9462b', 3); line(x + c * 5, y + n * 5, x + c * 9, y + n * 9, '#d5d9e2'); px(x + c * 10, y + n * 10, 1, 1, '#ffc94a'); }
+      else line(x + c * 2, y + n * 2, x + c * 7, y + n * 7, '#d5d9e2', !q.beam && (q.sel === 1 || q.sel === 4) ? 2 : 1);
       if (q.beam) {
         line(x + c * 7, y + n * 7, q.x + c * q.beam, q.y + n * q.beam, '#ff3048', 3);
         line(x + c * 7, y + n * 7, q.x + c * q.beam, q.y + n * q.beam, '#ffe3e6');
       }
       if (i === me) { const hx = Math.round(x + c * 24), hy = Math.round(y + n * 24); g.fillStyle = '#fff'; g.fillRect(hx - 2, hy, 2, 1); g.fillRect(hx + 1, hy, 2, 1); g.fillRect(hx, hy - 2, 1, 2); g.fillRect(hx, hy + 1, 1, 2); }
-      else { const up = tall(i); text(names[i], x, y - 17 - up, team(i).l, 1, 0.5); bar(x - 8, y - 10 - up, 16, q.hp / Sim.MAXHP, team(i).m); }
+      else { const up = tall(i); text(names[i], x, y - 17 - up, View.tag(s, i), 1, 0.5); bar(x - 8, y - 10 - up, 16, q.hp / Sim.MAXHP, s.teams ? View.tag(s, i) : team(i).m); }
     });
+    for (const q of s.w) if (q.slow && !q.dead) for (const [x, y] of View.drips(q, s.tick)) px(x, y, 1, 2, '#8fe3ff');
     for (const p of s.p) {
       const x = Math.round(p.x), y = Math.round(p.y);
       if (p.k === 1) { line(x, y, x - p.vx * 1.5, y - p.vy * 1.5, '#dfe3ea', 2); g.fillStyle = s.tick & 1 ? '#ffc94a' : '#ff8a2b'; g.fillRect(Math.round(x - p.vx * 2.4), Math.round(y - p.vy * 2.4), 2, 2); }
+      else if (p.k === Sim.FLAME) { const z = 2 + (p.n >> 3); px(x - (z >> 1), y - (z >> 1), z, z, FIRE[p.n < 6 ? 0 : p.n < 13 ? 1 : p.n < 20 ? 2 : 3]); }
+      else if (p.k === Sim.BOOMERANG) { const t = p.n * 0.5; for (const [u, k] of [[t, '#c98a45'], [t + 1.5708, '#c98a45']]) { line(x, y, x + Math.cos(u) * 5, y + Math.sin(u) * 5, k, 2); px(x + Math.cos(u) * 5, y + Math.sin(u) * 5, 2, 2, '#d9462b'); } }
       else if (p.k === Sim.CANISTER) { px(x - 2, y - 1, 5, 3, '#c93f2c'); px(x, y - 1, 1, 3, '#ffd76a'); }
       else if (p.k === Sim.CLOD) { px(x - 2, y - 2, 5, 5, '#7a4e2e'); px(x - 1, y - 2, 2, 2, '#b27e4e'); }
+      else if (p.k === Sim.RELIC) { px(x - 2, y - 2, 5, 5, p.n > 100 && p.n % 10 < 5 ? '#fff' : '#ffd23f'); px(x - 2, y, 5, 1, '#fff6c8'); px(x, y - 6, 1, 4, '#ffd23f'); px(x - 1, y - 5, 3, 1, '#ffd23f'); }
+      else if (p.k === Sim.TAR) { px(x - 2, y - 2, 5, 5, '#3aa7d8'); px(x - 2, y, 5, 1, '#c8f2ff'); }
+      else if (p.k === Sim.VOID) { px(x - 2, y - 2, 5, 5, '#2a1840'); px(x - 2, y, 5, 1, '#b06cff'); }
       else if (p.k === 4) { g.fillStyle = p.n > 70 && p.n % 10 < 5 ? '#ff5a4a' : '#5f8f4a'; g.fillRect(x - 1, y - 1, 3, 3); }
       else line(x, y, x - p.vx * 0.6, y - p.vy * 0.6, '#ffe9a0');
     }
@@ -263,11 +298,13 @@ const ClassicArt = (() => {
     g.setTransform(1, 0, 0, 1, 0, 0);
 
     // HUD
-    s.w.forEach((v, i) => {
-      const f = i / (s.w.length - 1), m = 6 + View.edge, x = m + f * (VW - 2 * m), c = v.gone ? '#7a7280' : team(i).l;
-      text(names[i], x, 5, c, 1, f); text(v.gone ? 'LEFT' : v.kills, x, v.gone ? 13 : 12, v.gone ? c : '#fff', v.gone ? 1 : 2, f);
+    if (w.slow && !w.dead) text('SLOWED ' + Math.ceil(w.slow / 60), VW / 2, 38, '#8fe3ff', 1, 0.5);
+    const list = View.board(s, names);
+    list.forEach((v, i) => {
+      const f = i / (list.length - 1), m = 6 + View.edge, x = m + f * (VW - 2 * m), c = v.c;
+      text(v.name, x, 5, c, 1, f); text(v.score, x, v.gone ? 13 : 12, v.gone ? c : '#fff', v.gone ? 1 : 2, f);
     });
-    text('FIRST TO ' + s.win, VW / 2, s.w.length > 2 ? 26 : 5, '#a89fb0', 1, 0.5);
+    text('FIRST TO ' + s.win, VW / 2, s.w.length > 2 || s.teams ? 26 : 5, '#a89fb0', 1, 0.5);
     if (!touch) {
     const hy = VH - 29;
     text('LASER', 6, hy - 18, '#cfc7d6'); bar(34, hy - 17, 60, Sim.charge(w), w.re[Sim.LASER] ? '#8a8296' : '#ff5a6a');
@@ -280,13 +317,13 @@ const ClassicArt = (() => {
     const mw = 72, mh = Math.round(72 * H / W), mx = VW - mw - 5, my = VH - mh - 5;
     g.fillStyle = '#0c0a10'; g.fillRect(mx - 1, my - 1, mw + 2, mh + 2);
     g.globalAlpha = 0.75; g.drawImage(land, mx, my, mw, mh); g.globalAlpha = 1;
-    s.w.forEach((v, i) => { if (!v.dead) { g.fillStyle = team(i).l; g.fillRect(mx + Math.round(v.x / W * mw) - 1, my + Math.round(v.y / H * mh) - 1, 2, 2); } });
-    for (const [list, k] of [[s.boxes, '#ffd23f'], [s.sheep, '#fff']]) for (const v of list) { g.fillStyle = k; g.fillRect(mx + Math.round(v.x / W * mw), my + Math.round(v.y / H * mh), 1, 1); }
+    s.w.forEach((v, i) => { if (!v.dead) { g.fillStyle = View.tag(s, i); g.fillRect(mx + Math.round(v.x / W * mw) - 1, my + Math.round(v.y / H * mh) - 1, 2, 2); } });
+    for (const [list, k] of [[s.boxes, '#ffd23f'], [s.sheep, '#fff'], [s.holes, '#a45cff']]) for (const v of list) { g.fillStyle = k; g.fillRect(mx + Math.round(v.x / W * mw), my + Math.round(v.y / H * mh), 1, 1); }
     if (s.crate) { g.fillStyle = '#fff'; g.fillRect(mx + Math.round(s.cx / W * mw), my + Math.round(s.cy / H * mh), 1, 1); }
     }
 
     if (s.over) {
-      text(names[s.winner] + ' WINS!', VW / 2, 70, team(s.winner).l, 3, 0.5);
+      const won = View.winner(s, names); text(won.name + ' WINS!', VW / 2, 70, won.c, 3, 0.5);
       if (s.over > 120) text('PRESS FIRE FOR A NEW MAP', VW / 2, 94, '#fff', 1, 0.5);
     } else if (w.dead && !w.gone) text('BACK IN ' + Math.ceil(w.dead / 60), VW / 2, 80, '#fff', 2, 0.5);
     if (big) text(big, VW / 2, 50, big === 'GO!' ? '#a6e35a' : '#ffd23f', 6, 0.5);

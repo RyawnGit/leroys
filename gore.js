@@ -35,6 +35,7 @@ const Gore = (() => {
   function spray(x, y, n, speed) {
     for (let i = 0; i < n && drops.length < 500; i++) { const a = Math.random() * 6.283, v = Math.random() * speed; drops.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.3, z: 4 + Math.random() * 6, big: Math.random() < 0.3 }); }
   }
+  const hired = o => ({ c: o.c, hair: 0, hat: 4, scarf: 3, shades: 1, bb: 0 }); // what a player's mercenary wears: their colour, with a helmet, bandana and sunglasses
   function event(v, c) { // c: colour of whoever it happened to
     if (!old) return;
     if (v.e === 'hurt') spray(v.x, v.y, Math.min(16, 2 + v.n / 5), 1.4);
@@ -44,7 +45,7 @@ const Gore = (() => {
       for (const k of SHED) { const a = Math.random() * 6.283, q = 0.6 + Math.random() * 1.8; parts.push({ k, c, x: v.x, y: v.y - 1, vx: Math.cos(a) * q, vy: Math.sin(a) * q - 1.1, a: Math.random() * 6.283, va: (Math.random() - 0.5) * 0.5, z: 5 + Math.random() * 5, f: Math.random() < 0.5 ? 1 : -1, rest: 0 }); }
       const most = document.body.classList.contains('touch') ? 180 : 320; if (parts.length > most) parts.splice(0, parts.length - most);
     }
-    const r = v.e === 'boom' || v.e === 'bomb' ? v.r + 10 : v.e === 'nuke' ? 60 : 0; // blasts throw the leftovers about
+    const r = v.e === 'boom' || v.e === 'bomb' || v.e === 'holy' ? v.r + 10 : v.e === 'nuke' ? 60 : 0; // blasts throw the leftovers about
     if (r) for (const p of parts) { const dx = p.x - v.x, dy = p.y - v.y, d = Math.sqrt(dx * dx + dy * dy); if (d < r) { const f = (1 - d / r) * 2.6; p.rest = 0; p.vx += dx / (d || 1) * f + (Math.random() - 0.5) * 0.6; p.vy += dy / (d || 1) * f - 1; p.va = (Math.random() - 0.5) * 0.6; } }
   }
   function step(s) { // once a tick
@@ -74,5 +75,5 @@ const Gore = (() => {
     });
     if (x1 >= 0) { cg.putImageData(img, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1); clean(); version++; }
   }
-  return { event, step, PARTS, RED, PINK, canvas: cv, get drops() { return drops; }, get parts() { return parts; }, get stain() { return stain; }, get version() { return version; } };
+  return { hired, event, step, PARTS, RED, PINK, canvas: cv, get drops() { return drops; }, get parts() { return parts; }, get stain() { return stain; }, get version() { return version; } };
 })();

@@ -31,13 +31,32 @@ const Sound = (() => {
     v.gain.setValueAtTime(0.001, t); v.gain.linearRampToValueAtTime(0.45, t + 0.06); v.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
     o.connect(f); f.connect(v); v.connect(out); for (const n of [o, wob]) { n.start(t); n.stop(t + 0.7); }
   }
+  // A choir: every note is three slightly different voices, shaped into an "aah" by filters. Two chords, like an amen.
+  function choir() {
+    const t = ac.currentTime + 0.15, all = ac.createGain(); all.gain.value = 0.5; all.connect(out);
+    for (const [f, q, v] of [[750, 5, 1], [1150, 7, 0.6], [2700, 9, 0.25]]) { const b = ac.createBiquadFilter(), g = ac.createGain(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.value = v; all.connect(b); b.connect(g); g.connect(out); }
+    for (const [at, len, notes] of [[0, 1, [174.6, 261.6, 349.2, 440, 698.5]], [0.85, 2.6, [130.8, 261.6, 329.6, 392, 523.3, 784]]]) for (const n of notes) for (const off of [-9, 0, 8]) {
+      const o = ac.createOscillator(), wob = ac.createOscillator(), deep = ac.createGain(), v = ac.createGain();
+      o.type = 'sawtooth'; o.frequency.value = n; o.detune.value = off; wob.frequency.value = 5 + off / 20; deep.gain.value = 14; wob.connect(deep); deep.connect(o.detune);
+      v.gain.setValueAtTime(0.0001, t + at); v.gain.linearRampToValueAtTime(0.2, t + at + 0.18); v.gain.setValueAtTime(0.2, t + at + len * 0.6); v.gain.linearRampToValueAtTime(0.0001, t + at + len);
+      o.connect(v); v.connect(all); for (const x of [o, wob]) { x.start(t + at); x.stop(t + at + len + 0.05); }
+    }
+  }
   let lastBomb = 0;
   function play(v, mine) {
     if (!ac || muted) return;
     const k = mine ? 1 : 0.6;
     if (v.e === 'laser') tone('sawtooth', 0.16 * k, 0.05, 1150, 800);
-    if (v.e === 'shot') { if (v.k === 1) hiss(0.6 * k, 0.4, 2500, 300); else if (v.k === 2) hiss(1.1 * k, 0.25, 5000, 400); else if (v.k === 3) hiss(0.5 * k, 0.08, 6000, 900); else if (v.k >= 6) hiss(0.5 * k, 0.3, 1200, 300); else tone('square', 0.2 * k, 0.12, 260, 140); }
+    if (v.e === 'shot') { if (v.k === 1) hiss(0.6 * k, 0.4, 2500, 300); else if (v.k === 5) hiss(0.4 * k, 0.22, 1500, 450); else if (v.k === 6) { hiss(0.4 * k, 0.35, 3000, 900); tone('triangle', 0.12 * k, 0.3, 300, 520); } else if (v.k === 2) hiss(1.1 * k, 0.25, 5000, 400); else if (v.k === 3 || v.k === 25) hiss(0.5 * k, 0.08, 6000, 900); else if (v.k >= 20) hiss(0.5 * k, 0.3, 1200, 300); else tone('square', 0.2 * k, 0.12, 260, 140); }
     if (v.e === 'boom') { hiss(1.6, 0.7, 1400, 60); tone('sine', 0.9, 0.4, 130, 35); }
+    if (v.e === 'holy') { hiss(2.2, 0.9, 1600, 50); tone('sine', 1.2, 0.9, 120, 28); choir(); }
+    if (v.e === 'merc') { tone('sawtooth', 0.3, 1.6, 150, 95); [392, 523, 659, 784].forEach((n, i) => setTimeout(() => tone('square', 0.13, 0.16, n, n), i * 120)); } // a plane, and a bugle
+    if (v.e === 'bye') tone('square', 0.12, 0.3, 660, 330);
+    if (v.e === 'slow') { hiss(0.8, 0.5, 900, 120); tone('sine', 0.6, 0.9, 420, 60); }
+    if (v.e === 'hole') { tone('sawtooth', 0.22, 5, 38, 150); tone('sine', 0.7, 5, 50, 95); tone('triangle', 0.3, 0.8, 900, 60); }
+    if (v.e === 'spin') { hiss(0.45 * k, 0.16, 7000, 2200); tone('triangle', 0.07 * k, 0.14, 1900, 2600); }
+    if (v.e === 'catch') tone('square', 0.12 * k, 0.05, 700, 900);
+    if (v.e === 'clack') tone('square', 0.14 * k, 0.05, 420, 240);
     if (v.e === 'hurt') tone('square', 0.16, 0.09, 420, 190);
     if (v.e === 'die') { tone('sawtooth', 0.4, 0.5, 500, 60); hiss(0.7, 0.3, 1800, 200); }
     if (v.e === 'jump') tone('square', 0.08 * k, 0.09, 180, 320);
