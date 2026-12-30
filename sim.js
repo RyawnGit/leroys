@@ -557,7 +557,7 @@ const Sim = (() => {
       p.x = nx; p.y = ny;
       for (let i = 0; i < s.w.length; i++) {
         if ((i === p.o && p.n < 25) || !hits(s.w[i], nx, ny)) continue;
-        if (p.k === BAZOOKA) explode(s, nx, ny, 15, 45, p.o, ev);
+        if (p.k === BAZOOKA) explode(s, nx, ny, 21, 45, p.o, ev);
         else if (p.k === CANISTER) ignite(s, p, nx, ny, ev);
         else if (p.k === CLOD) pileUp(s, p, nx, ny, ev);
         else if (p.k === GRENADE) explode(s, nx, ny, 19, 60, p.o, ev);
@@ -565,7 +565,7 @@ const Sim = (() => {
         return false;
       }
       if (p.k !== GRENADE && solidAt(s, nx, ny)) {
-        if (p.k === BAZOOKA) explode(s, nx, ny, 15, 45, p.o, ev);
+        if (p.k === BAZOOKA) explode(s, nx, ny, 21, 45, p.o, ev);
         else if (p.k === CANISTER) ignite(s, p, nx - p.vx / n * 3, ny - p.vy / n * 3, ev);
         else if (p.k === CLOD) pileUp(s, p, nx, ny, ev);
         else { carve(s, nx, ny, 2); ev.push({ e: 'chip', o: p.o, x: nx, y: ny }); }
