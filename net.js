@@ -9,7 +9,7 @@ const PRESSES = (1 << 20) - 1 - Sim.LEFT; // everything a player can send: butto
 class Session {
   constructor(local, count, start, send) { // start: a seed, or a game to carry on; send(player, message)
     this.local = local; this.count = count; this.send = send;
-    this.delay = 2; this.maxAhead = 20;
+    this.delay = 2; this.maxAhead = 30; // half a second of guessing before the game has to wait
     this.state = typeof start === 'number' ? Sim.create(start, count) : start;
     this.frame = 0;
     this.all = Array.from({ length: count }, (_, i) => i);
@@ -82,6 +82,7 @@ class Session {
   }
   // The player holding things up. With only bots for company, that is yourself.
   slowest() { return this.players.filter(p => p !== this.local).reduce((a, b) => a === this.local || this.confirmed[b] < this.confirmed[a] ? b : a, this.local); }
+  get ping() { let n = 0; for (const l of this.links.values()) n = Math.max(n, l.lead + l.remoteLead); return Math.max(0, Math.round(n * 1000 / 60)); } // there and back, in ms: the slowest link
   // One tick. Returns false if it had to wait for someone.
   advance(input, ev) {
     for (const p of this.left) while (this.confirmed[p] < this.frame + this.delay) this.put(p, this.confirmed[p] + 1, Sim.LEFT);
@@ -117,9 +118,15 @@ const Link = {
       s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
       s.integrity = 'sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR';
       s.crossOrigin = 'anonymous';
-      s.onload = ok; s.onerror = () => no(new Error('Could not load the connection library. Check your internet.'));
+      s.onload = () => { this.hurry(); ok(); }; s.onerror = () => no(new Error('Could not load the connection library. Check your internet.'));
       document.head.append(s);
     });
+  },
+  // The library has lost messages sent again, and what follows slows down behind them. Ours repeat whatever has not arrived, so skip that.
+  hurry() {
+    const P = window.RTCPeerConnection && RTCPeerConnection.prototype; if (!P || P.hurried) return;
+    const make = P.createDataChannel; P.hurried = true;
+    P.createDataChannel = function (label, o) { return make.call(this, label, o && o.ordered === false ? { ...o, maxRetransmits: 0 } : o); };
   },
   code() {
     const set = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -155,7 +162,11 @@ const Link = {
     c.on('data', m => { if (m && typeof m === 'object' && this.conns.has(c)) cb.message(c, m); });
     c.on('close', () => { if (this.conns.delete(c) && !this.closing) cb.gone(c); });
   },
-  send(c, m) { if (c.open) c.send(m); },
+  send(c, m) {
+    if (!c.open) return;
+    if (m.t === 'i' && c.dataChannel && c.dataChannel.bufferedAmount > 20000) return; // the line is full: a later one will carry the same presses
+    c.send(m);
+  },
   kick(c) { this.conns.delete(c); setTimeout(() => c.close(), 500); }, // let a last message get out
   close() {
     this.closing = true; this.conns.clear();

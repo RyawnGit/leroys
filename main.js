@@ -8,6 +8,11 @@ const KEYS = {
 const held = new Set();
 let tapped = 0; // so a tap shorter than one tick still counts
 const heldBits = () => [...held].reduce((b, c) => b | KEYS[c], 0);
+// Online, a tick may have to wait. A press made meanwhile must not get lost, nor a second one run into the first, so presses are owed until they are played.
+const TAPS = Sim.FIRE | Sim.JUMP | Sim.ROPE | Sim.NEXT | Sim.PREV | Sim.DIG;
+let seen = 0, owed = 0, played = 0;
+const due = keys => { owed |= keys & ~seen & TAPS; seen = keys; return (keys | owed) & ~(owed & played); };
+const play = keys => { played = keys; owed &= ~keys; };
 const readKeys = w => { const b = tapped | heldBits() | Touch.read(w) | ($('pause').hidden ? Pad.read(w) : 0); tapped = 0; return b; };
 
 let game = null; // { mode, id, me, names, state, session }
@@ -27,7 +32,7 @@ const myName = fallback => cleanName($('name').value, fallback);
 const seed = () => crypto.getRandomValues(new Int32Array(1))[0];
 
 function begin(g) {
-  game = g; snap = true; View.dress(g.looks); held.clear(); Touch.clear(); tapped = 0; acc = 0; hostHeard = performance.now();
+  game = g; snap = true; View.dress(g.looks); held.clear(); Touch.clear(); tapped = seen = owed = played = 0; acc = 0; hostHeard = performance.now();
   show(null); document.body.classList.add('playing'); View.fit();
 }
 // Phones only allow this straight after a tap. iPhones don't allow it at all, which is fine.
@@ -192,7 +197,19 @@ const join = () => {
 
 // ---- game loop
 const TICK = 1000 / 60, GIVE_UP = 12000;
-let last = performance.now(), acc = 0;
+let last = performance.now(), acc = 0, pace = 16;
+// So a slow connection can be told from a slow phone or computer.
+setInterval(() => {
+  if (lobby && !game) updateLobby(); // in case the last one got lost
+  $('speed').textContent = game && game.mode === 'online' && !$('pause').hidden ? `Connection: ${game.session.ping} ms. This device: ${Math.round(1000 / pace)} frames a second.` : '';
+}, 1000);
+// The same, small, on the game screen while playing online. Green is good, yellow is so-so, red is trouble.
+setInterval(() => {
+  const e = $('monitor'), online = !!game && game.mode === 'online' && !game.frozen; e.hidden = !online; if (!online) return;
+  const s = game.session, fps = Math.round(1000 / pace), level = (v, ok, bad) => v <= ok ? 'good' : v <= bad ? 'fair' : 'bad';
+  $('monPing').textContent = s.stalled > 5 ? 'waiting' : s.ping + ' ms'; $('monPing').className = s.stalled > 5 ? 'bad' : level(s.ping, 100, 180);
+  $('monFps').textContent = fps + ' fps'; $('monFps').className = level(-fps, -50, -35);
+}, 500);
 function tick() {
   if (!game || game.frozen || (game.mode === 'bots' && !$('pause').hidden)) return;
   const ev = [], keys = readKeys(game.state.w[game.me]);
@@ -200,7 +217,7 @@ function tick() {
   else if (game.mode === 'practice') { Sim.step(game.state, [keys, 0], ev); game.state.boxT = Math.min(game.state.boxT, 150); } // plenty of crates to try things out
   else {
     const s = game.session;
-    if (!s.advance(keys, ev)) tapped |= keys & ~heldBits() & (Sim.FIRE | Sim.JUMP | Sim.ROPE | Sim.NEXT | Sim.PREV | Sim.DIG); // keep taps for the next tick
+    const now = due(keys); if (s.advance(now, ev)) play(now);
     if (s.desynced) {
       s.desynced = false;
       console.warn('Games went out of step; starting a new round.');
@@ -212,6 +229,7 @@ function tick() {
 }
 function loop(now) {
   requestAnimationFrame(loop);
+  pace += (Math.min(500, now - last) - pace) * 0.05;
   Pad.menus(!!game, togglePause);
   if (now - last > 1000) { // we were asleep (tab hidden, phone locked), so don't blame the others
     hostHeard = now; if (lobby) for (const g of lobby.guests) g.heard = now;

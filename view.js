@@ -28,6 +28,7 @@ const View = (() => {
     const d = devicePixelRatio || 1; // both looks use the same size, in whole screen pixels so classic stays crisp
     if (!touch && k * d >= 2) k = Math.floor(k * d) / d;
     canvas.style.width = 320 * k + 'px'; canvas.style.height = 200 * k + 'px';
+    document.body.style.setProperty('--low', (innerHeight - 200 * k) / 2 + (touch ? 20 : 8) + 'px'); // clear of the iPhone's home bar
     const gap = (innerWidth - 320 * k) / 2; edge = Math.max(0, side - gap) / k;
     document.body.style.setProperty('--side', Math.max(side, gap) + 'px');
   }

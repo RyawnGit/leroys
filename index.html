@@ -48,6 +48,8 @@
   #gun.special { background: #8a5a1c; }
   #gunIcon { width: 72px; height: 26px; }
   #pauseBtn { background: none; border: 0; color: #b9adbd; padding: 4px 14px; font-size: 13px; }
+  #monitor { position: fixed; left: 50%; bottom: var(--low, 8px); transform: translateX(-50%); display: flex; gap: 12px; padding: 2px 9px; border-radius: 9px; background: #0d0a0ca6; font: 700 12px/1.4 ui-monospace, Consolas, monospace; pointer-events: none; white-space: nowrap; } #monitor[hidden] { display: none; }
+  #monitor .good { color: #8fdc6a; } #monitor .fair { color: #ffd23f; } #monitor .bad { color: #ff7a6a; }
   #turn { display: none; position: fixed; inset: 0; z-index: 3; background: #141017; place-items: center; text-align: center; padding: 24px; font-size: 22px; }
   @media (orientation: portrait) { .touch.playing #turn { display: grid; } }
   .looks { display: flex; } .looks button { flex: 1; background: none; border-color: #5b4a60; } .looks button + button { border-left: 0; } .looks button[aria-pressed=true] { background: #7a4e2e; border-color: #b27e4e; }
@@ -171,6 +173,7 @@
   <button class="full quiet" id="leaveLobby">Leave</button>
 </section>
 
+<div id="monitor" hidden><span id="monPing"></span><span id="monFps"></span></div>
 <div id="insets"></div>
 <div id="touch">
   <div class="side left">
@@ -193,6 +196,7 @@
 <section class="panel" id="pause" hidden>
   <h2>Menu</h2>
   <p id="pauseNote"></p>
+  <p id="speed"></p>
   <div class="row" id="invite" hidden style="margin-bottom:12px;align-items:center"><span>Invite code <b id="pauseCode"></b></span><button class="quiet" id="pauseCopy">Copy</button></div>
   <div class="looks" role="group" aria-label="Graphics" style="margin-bottom:12px"><button data-look-btn="blocks">Blocks</button><button data-look-btn="ink">Zoomer</button><button data-look-btn="classic">Classic</button></div>
   <button class="full quiet" id="sound" style="margin-bottom:12px">Sound is on</button>
@@ -200,17 +204,17 @@
 </section>
 
 <!-- raise v on every change, so a browser never mixes old and new files -->
-<script src="sim.js?v=37"></script>
-<script src="net.js?v=37"></script>
-<script src="sound.js?v=37"></script>
-<script src="gore.js?v=37"></script>
-<script src="art-classic.js?v=37"></script>
-<script src="art-ink.js?v=37"></script>
-<script src="art-blocks.js?v=37"></script>
-<script src="view.js?v=37"></script>
-<script src="kit.js?v=37"></script>
-<script src="touch.js?v=37"></script>
-<script src="pad.js?v=37"></script>
-<script src="main.js?v=37"></script>
+<script src="sim.js?v=39"></script>
+<script src="net.js?v=39"></script>
+<script src="sound.js?v=39"></script>
+<script src="gore.js?v=39"></script>
+<script src="art-classic.js?v=39"></script>
+<script src="art-ink.js?v=39"></script>
+<script src="art-blocks.js?v=39"></script>
+<script src="view.js?v=39"></script>
+<script src="kit.js?v=39"></script>
+<script src="touch.js?v=39"></script>
+<script src="pad.js?v=39"></script>
+<script src="main.js?v=39"></script>
 </body>
 </html>
