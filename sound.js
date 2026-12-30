@@ -43,7 +43,6 @@ const Sound = (() => {
     if (v.e === 'jump') tone('square', 0.08 * k, 0.09, 180, 320);
     if (v.e === 'rope') tone('triangle', 0.2 * k, 0.1, 500, 900);
     if (v.e === 'hook') tone('square', 0.12 * k, 0.04, 900, 500);
-    if (v.e === 'dig') hiss(0.3 * k, 0.09, 900, 300);
     if (v.e === 'pick') { tone('square', 0.14, 0.09, 440, 660); setTimeout(() => tone('square', 0.14, 0.14, 660, 990), 80); }
     if (v.e === 'baa') baa();
     if (v.e === 'beep') tone('square', 0.13, 0.12, 520, 520);

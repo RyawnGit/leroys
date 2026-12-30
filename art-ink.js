@@ -430,7 +430,7 @@ const InkArt = (() => {
     if (v.e === 'pile') scatter(v.x, v.y, 26, 2, DUST, 45, 1.8);
     if (v.e === 'flame') shake = Math.min(6, shake + 2);
     if (v.e === 'pick') scatter(v.x, v.y, 10, 1.2, ['#ffd23f', '#fff'], 30, 1);
-    if (v.e === 'dig') scatter(v.x, v.y, 4, 0.9, DUST, 26, 1.2);
+    if (v.e === 'laser' && Math.random() < 0.3) scatter(v.x, v.y, 1, 0.9, DUST, 26, 1.2);
     if (v.e === 'heal') scatter(v.x, v.y, 10, 1, ['#fff', '#8fd18a'], 30, 1);
   }
   function particles(s) {
@@ -470,15 +470,15 @@ const InkArt = (() => {
   let cx = 0, cy = 0;
   function draw(s, me, names, note, snap, touch, big) {
     if (s.W !== W || s.H !== H) resize(s.W, s.H);
-    const w = s.w[me], maxX = W - VW, maxY = H - VH + (touch ? 0 : HUD), clamp = (v, m) => Math.max(0, Math.min(m, v));
-    const tx = clamp(w.x - VW / 2, maxX), ty = clamp(w.y - VH / 2, maxY);
+    const w = s.w[me], maxX = W - VW, maxY = H - VH + (touch ? 0 : HUD), clamp = (v, m, e = 0) => Math.max(-e, Math.min(m + e, v)), e = View.edge; // e: phones may look past the map's sides, so nobody hides under the buttons
+    const tx = clamp(w.x - VW / 2, maxX, e), ty = clamp(w.y - VH / 2, maxY);
     if (snap) { cx = tx; cy = ty; bits = []; puffs = []; blasts = []; mushrooms = []; flash = 0; }
     cx += (tx - cx) * 0.18; cy += (ty - cy) * 0.18;
     const near = v => Math.round(v * S) / S;
-    const ox = near(clamp(cx + (Math.random() - 0.5) * shake, maxX)), oy = near(clamp(cy + (Math.random() - 0.5) * shake, maxY));
+    const ox = near(clamp(cx + (Math.random() - 0.5) * shake, maxX, e)), oy = near(clamp(cy + (Math.random() - 0.5) * shake, maxY));
     terrain(s.t, ox, oy, snap, s.bombs.length > 0 || s.nukes.length > 0);
     g.setTransform(1, 0, 0, 1, 0, 0);
-    if (oy + VH > H) { g.fillStyle = '#1a1418'; g.fillRect(0, 0, canvas.width, canvas.height); }
+    if (oy + VH > H || ox < 0 || ox > maxX) { g.fillStyle = '#1a1418'; g.fillRect(0, 0, canvas.width, canvas.height); }
     g.drawImage(land, -ox * S, -oy * S);
     g.setTransform(S, 0, 0, S, -ox * S, -oy * S);
     if (Gore.canvas.width === W) g.drawImage(Gore.canvas, ox, oy, VW, Math.min(VH, H - oy), ox, oy, VW, Math.min(VH, H - oy));
@@ -526,7 +526,7 @@ const InkArt = (() => {
       stamp(pack[f], bx, by, 0, 0.68, q.face);
       stamp(worms[i][pose][f], q.x, q.y + (air ? 4.4 : 5), 0, Z, q.face);
       if (q.jet) { const h = 6 + (s.tick * 7 % 5) * 0.7; for (const [w, len, k] of [[2.7, h + 1.4, INK], [1.9, h, '#ff9b3a'], [1, h * 0.6, '#fff4c4']]) { g.fillStyle = k; g.beginPath(); g.moveTo(bx - w, by + 2); g.quadraticCurveTo(bx - w * 0.6, by + 2 + len * 0.6, bx, by + 2 + len); g.quadraticCurveTo(bx + w * 0.6, by + 2 + len * 0.6, bx + w, by + 2); g.fill(); } }
-      stamp((q.sel >= Sim.SLOT ? specials[q.sp || 1] : guns[q.sel])[f], q.x + q.face * 0.9, q.y + 0.6, q.aim / 512 * 6.283185, Z, q.face);
+      stamp((q.beam ? guns[Sim.LASER] : q.sel >= Sim.SLOT ? specials[q.sp || 1] : guns[q.sel])[f], q.x + q.face * 0.9, q.y + 0.6, q.aim / 512 * 6.283185, Z, q.face);
     });
     const flapping = q => q.ground ? 1 : (s.tick >> 2) & 1 ? 0 : 1; // folded down on the ground, beating in the air
     for (const q of s.sheep) stamp(sheep[q.face > 0 ? 0 : 1], q.x, q.y + (q.ground ? 0 : -0.6), q.ground ? 0 : Math.max(-0.4, Math.min(0.4, q.vy * 0.15)), 0.85, q.face);
@@ -570,13 +570,14 @@ const InkArt = (() => {
     if (flash > 0.02) { g.fillStyle = `rgba(255,246,214,${flash * 0.85})`; g.fillRect(0, 0, VW, VH); }
     const last = s.w.length - 1;
     s.w.forEach((v, i) => {
-      const f = i / last, x = 7 + f * (VW - 14), al = i === 0 ? 'left' : i === last ? 'right' : 'center';
+      const f = i / last, m = 7 + View.edge, x = m + f * (VW - 2 * m), al = i === 0 ? 'left' : i === last ? 'right' : 'center';
       text(names[i].toUpperCase(), x, 7.5, 6.5, v.gone ? '#8d838a' : NAMES[who[i].c], al);
       text(v.gone ? 'LEFT' : v.kills, x, v.gone ? 16 : 17, v.gone ? 6 : 10.5, v.gone ? '#8d838a' : '#fff', al);
     });
     text('FIRST TO ' + s.win, VW / 2, last > 1 ? 28.5 : 7.5, 5.5, '#cbbfb5', 'center');
     if (!touch) {
       const q = Sim.gun(w);
+      text('LASER', 7, VH - 44.5, 6, '#cbbfb5'); bar(34, VH - 46, 60, 3, Sim.charge(w), w.re[Sim.LASER] ? '#8d838a' : '#ff5a6a');
       text('JETPACK', 7, VH - 35.5, 6, '#cbbfb5'); bar(34, VH - 37, 60, 3, w.fuel / Sim.FUEL, '#5fb4d8');
       text('HEALTH', 7, VH - 26.5, 6, '#cbbfb5'); bar(34, VH - 28, 60, 3, w.hp / Sim.MAXHP, w.hp > 30 ? '#8fbf4a' : '#d2402e');
       text(q.name, 7, VH - 17.5, 6, q.special ? '#ffd23f' : '#fff');

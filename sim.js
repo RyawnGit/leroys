@@ -125,10 +125,10 @@ const Sim = (() => {
     w.hurtBy = Array(MAXP).fill(0); w.hurtAt = Array(MAXP).fill(-1e6);
     w.ammo = WEAPONS.map(q => q.ammo); w.re = WEAPONS.map(() => 0);
   }
-  const EVERY = WEAPONS.map((_, k) => k);
+  const EVERY = WEAPONS.map((_, k) => k).slice(1); // all but the laser, which everyone has
   // bot: 0 for a person, else skill 1 to 3. The b fields are a bot's memory: target, waypoint, timers (see think).
-  const newWorm = (guns = EVERY, bot = 0) => ({ guns: guns.slice(), bot, bt: -1, bg: 0, bx: 0, by: 0, bn: 0, bs: 0, bk: 0, be: 0, bm: 0, bi: 0, ox: 0, oy: 0, x: 0, y: 0, vx: 0, vy: 0, hp: 0, dead: 0, gone: 0, safe: 0, face: 1, aim: 0, aimT: 0, prev: 0, sel: 0, cool: 0, sp: 0, was: 0, fr: 0, sh: 0, fuel: 0, jet: 0,
-    beam: 0, kills: 0, ground: 0, walk: 0, digT: 0, rope: 0, rt: 0, rx: 0, ry: 0, rvx: 0, rvy: 0, rl: 0, ammo: [], re: [], hurtBy: [], hurtAt: [] }); // hurtBy, hurtAt: damage each player did to this one, and when last
+  const newWorm = (guns = EVERY, bot = 0) => ({ guns: guns.slice(), bot, bt: -1, bg: 0, bx: 0, by: 0, bn: 0, bs: 0, bk: 0, be: 0, bm: 0, bi: 0, ox: 0, oy: 0, x: 0, y: 0, vx: 0, vy: 0, hp: 0, dead: 0, gone: 0, safe: 0, face: 1, aim: 0, aimT: 0, prev: 0, sel: 0, cool: 0, sp: 0, was: guns[0], fr: 0, sh: 0, fuel: 0, jet: 0,
+    beam: 0, kills: 0, ground: 0, walk: 0, rope: 0, rt: 0, rx: 0, ry: 0, rvx: 0, rvy: 0, rl: 0, ammo: [], re: [], hurtBy: [], hurtAt: [] }); // hurtBy, hurtAt: damage each player did to this one, and when last
 
   const COUNT = 180; // three seconds of 3, 2, 1
   function startRound(s) {
@@ -235,29 +235,33 @@ const Sim = (() => {
     } else { s.sheep.push({ o: i, x: w.x, y: w.y, vx: w.face * 0.8, vy: -1.2, ground: 0, face: w.face, n: 0, tx: w.x, ty: w.y, up: 0 }); ev.push({ e: 'baa', o: i, x: w.x, y: w.y }); }
     w.sp = 0; w.sel = w.was; w.cool = 20;
   }
+  function laser(s, i, ev) { // everyone's way of digging: it has its own button and charge, and works beside the weapon in hand
+    const w = s.w[i], q = WEAPONS[LASER];
+    if (w.re[LASER] || !w.ammo[LASER]) return;
+    const a = angle(w), c = cos(a), n = sin(a);
+    if (w.ammo[LASER] % 6 === 0) carve(s, w.x + c * 5, w.y + n * 5, 6); // the beam is thin, so clear the ledges it slips past too
+    let d = 4, x = w.x, y = w.y;
+    for (; d < 800; d++) {
+      x = w.x + c * d; y = w.y + n * d;
+      const j = target(s, i, x, y);
+      if (j >= 0) { hurt(s, j, 0.4, i, ev); s.w[j].vx += c * 0.02; break; }
+      if (solidAt(s, x, y)) { if (w.ammo[LASER] % 2 === 0) carve(s, x + c * 2, y + n * 2, 7); break; }
+    }
+    w.beam = d;
+    ev.push({ e: 'laser', o: i, x, y });
+    if (--w.ammo[LASER] === 0) w.re[LASER] = q.reload;
+  }
   function fire(s, i, ev) {
     const w = s.w[i], k = w.sel, q = WEAPONS[k];
-    if (k >= SLOT) return;
+    if (k === LASER || k >= SLOT) return;
     if (w.cool || w.re[k] || !w.ammo[k]) return;
     const a = angle(w), c = cos(a), n = sin(a);
-    if (k === LASER) {
-      let d = 4, x = w.x, y = w.y;
-      for (; d < 800; d++) {
-        x = w.x + c * d; y = w.y + n * d;
-        const j = target(s, i, x, y);
-        if (j >= 0) { hurt(s, j, 0.4, i, ev); s.w[j].vx += c * 0.02; break; }
-        if (solidAt(s, x, y)) { if (w.ammo[k] % 2 === 0) carve(s, x + c * 2, y + n * 2, 6); break; }
-      }
-      w.beam = d;
-      ev.push({ e: 'laser', o: i, x, y });
-    } else {
-      for (let j = 0; j < (q.count || 1); j++) {
-        const b = q.spread ? a + ri(s, q.spread + 1) - q.spread / 2 : a, v = q.spread ? q.speed * (0.85 + rnd(s) * 0.3) : q.speed;
-        s.p.push({ k, o: i, x: w.x + c * 5, y: w.y + n * 5, vx: cos(b) * v + w.vx * 0.3, vy: sin(b) * v + w.vy * 0.3, n: 0 });
-      }
-      w.vx -= c * q.recoil; w.vy -= n * q.recoil;
-      ev.push({ e: 'shot', o: i, k, x: w.x + c * 8, y: w.y + n * 8 });
+    for (let j = 0; j < (q.count || 1); j++) {
+      const b = q.spread ? a + ri(s, q.spread + 1) - q.spread / 2 : a, v = q.spread ? q.speed * (0.85 + rnd(s) * 0.3) : q.speed;
+      s.p.push({ k, o: i, x: w.x + c * 5, y: w.y + n * 5, vx: cos(b) * v + w.vx * 0.3, vy: sin(b) * v + w.vy * 0.3, n: 0 });
     }
+    w.vx -= c * q.recoil; w.vy -= n * q.recoil;
+    ev.push({ e: 'shot', o: i, k, x: w.x + c * 8, y: w.y + n * 8 });
     w.cool = q.delay;
     if (--w.ammo[k] === 0) w.re[k] = q.reload;
   }
@@ -363,12 +367,8 @@ const Sim = (() => {
       w.rope = 1; w.rx = w.x; w.ry = w.y; w.rvx = cos(a) * 5.5; w.rvy = sin(a) * 5.5;
       ev.push({ e: 'rope', o: i, x: w.x, y: w.y });
     }
-    if (w.digT) w.digT--;
-    if (((inp & DIG) || both) && !w.digT) {
-      const a = angle(w), x = w.x + cos(a) * 5, y = w.y + sin(a) * 5;
-      carve(s, x, y, 6); w.digT = 7;
-      ev.push({ e: 'dig', o: i, x: x + cos(a) * 5, y: y + sin(a) * 5 });
-    }
+    if ((inp & DIG) || both) laser(s, i, ev);
+    else if (!w.re[LASER] && w.ammo[LASER] < WEAPONS[LASER].ammo && s.tick % 5 < 2) w.ammo[LASER]++; // fills up again while it rests
     if (w.sel === SLOT) { if ((press & FIRE) && w.sp && !s.over) fireSpecial(s, i, ev); } // needs a fresh press, so grabbing a crate mid-fight can't set it off
     else if (inp & FIRE) fire(s, i, ev);
     if (w.dead || w.fr || w.sh) return;
@@ -580,7 +580,7 @@ const Sim = (() => {
   // turn: how fast its aim moves at most. It starts to aim halfway through react.
   // rest: ticks off the trigger in every 150. lead: aims ahead of someone moving. greed: how far it will go for a crate.
   const SKILL = [null, { react: 80, miss: 0.3, idle: 0.5, rest: 70, lead: 0, greed: 70, turn: 1 }, { react: 34, miss: 0.1, idle: 0.1, rest: 0, lead: 1, greed: 220, turn: 2 }, { react: 9, miss: 0.025, idle: 0, rest: 0, lead: 1, greed: 220, turn: 3 }];
-  const REACH = [[0, 150], [45, 260], [0, 95], [0, 220], [50, 170]], FAVOUR = [SHOTGUN, BAZOOKA, CHAINGUN, GRENADE, LASER]; // by weapon: useful range; and which to try first
+  const REACH = [[0, 150], [45, 260], [0, 95], [0, 220], [50, 170]], FAVOUR = [SHOTGUN, BAZOOKA, CHAINGUN, GRENADE]; // by weapon: useful range; and which to try first
   const FLIGHT = [[1e6, 0], [3.3, 0.008], [5, 0.012], [5.5, 0.012], [3, 0.055], [3.4, 0.04]]; // speed and drop, by slot
   const far = (a, b) => { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); };
   function sees(s, a, b) {
@@ -589,7 +589,7 @@ const Sim = (() => {
     return true;
   }
   function overFoe(s, i) { // is the aim passing over someone in view, allowing for how this weapon's shots drop?
-    const w = s.w[i], [v, g] = FLIGHT[w.sel], c = cos(w.aim), n = sin(w.aim);
+    const w = s.w[i], [v, g] = FLIGHT[w.prev & DIG ? LASER : w.sel], c = cos(w.aim), n = sin(w.aim);
     return s.w.some((e, j) => {
       const dx = (e.x - w.x) * w.face;
       if (j === i || e.dead || e.safe || e.fr || e.sh || dx <= 0) return false;
@@ -664,8 +664,8 @@ const Sim = (() => {
     let want = -1;
     const alone = w.sp === SHEEP || w.sp === NUKE || w.sp === RAID; // needs no aiming
     if (w.sp === SHEEP || (w.sp === NUKE && d < 130) || (w.sp === RAID && e && (e.y < s.H * 0.45 || w.hp < 45 || (s.tick >> 9) % 4 === 0)) || (w.sp && !alone && see && d > 40 && d < 200)) want = SLOT;
-    else if (see) want = FAVOUR.find(g => w.guns.includes(g) && !w.re[g] && d >= REACH[g][0] && d <= REACH[g][1]) ?? -1;
-    if (want >= 0 && w.sel !== want) tap(NEXT);
+    else if (see) want = FAVOUR.find(g => w.guns.includes(g) && !w.re[g] && d >= REACH[g][0] && d <= REACH[g][1]) ?? (!w.re[LASER] && d <= REACH[LASER][1] ? LASER : -1);
+    if (want > LASER && w.sel !== want) tap(NEXT);
     // where to go
     const dx = w.bx - w.x, dy = w.by - w.y, r = Math.sqrt(dx * dx + dy * dy) || 1;
     const here = Math.floor(w.y / CELL) * (s.W / CELL) + Math.floor(w.x / CELL), hot = s.fire.length > 0 && burning(s, i, here);
@@ -682,9 +682,9 @@ const Sim = (() => {
       const [v, g] = FLIGHT[want], t = d / v, miss = w.be * k.miss, tx = e.x - w.x + e.vx * t * k.lead, ty = e.y - w.y + (e.ground ? 0 : e.vy * t * 0.5 * k.lead) - g * t * t / 2, ax = tx - ty * miss, ay = ty + tx * miss;
       const side = Math.abs(ax) < 3 ? w.face : ax > 0 ? 1 : -1;
       if (side !== w.face) dir = side; else { if (dir !== side) dir = 0; if (w.bs * 2 > k.react) steer(ax, ay); else off = 9; }
-      if (side === w.face && w.sel === want && w.bs > k.react && w.bs % 150 >= k.rest && off * d < 9) { if (want === SLOT) tap(FIRE); else out |= FIRE; }
+      if (side === w.face && (w.sel === want || want === LASER) && w.bs > k.react && w.bs % 150 >= k.rest && off * d < 9) { if (want === SLOT) tap(FIRE); else out |= want === LASER ? DIG : FIRE; }
     } else {
-      const wall = w.bk < 0 || solidBox(s, w.x + dx / r * 4, w.y + dy / r * 4);
+      const wall = w.bk < 0 || solidBox(s, w.x + dx / r * 4, w.y + dy / r * 4) || (dy < -8 && solidBox(s, w.x, w.y - 8)); // or a low ceiling
       if (wall) { steer(w.bk < 0 ? w.bm * 2 : dx, w.bk < 0 ? -2 : dy); if (off < 0.35 && (!dir || dir === w.face)) out |= DIG; }
       else if (climb && w.rope < 2) { steer(dx * 0.5, -Math.abs(dy)); if (off < 0.15) tap(ROPE); }
       else if (Math.abs(dx) > 2 && !w.rope) steer(1, 0);
@@ -735,6 +735,7 @@ const Sim = (() => {
     s.tick++;
   }
 
+  const charge = w => w.re[LASER] ? 1 - w.re[LASER] / WEAPONS[LASER].reload : w.ammo[LASER] / WEAPONS[LASER].ammo; // the laser's, 0 to 1
   // What the player is holding, for the displays: name, how full, and whether it is reloading.
   function gun(w) {
     if (w.sel >= SLOT) return { name: w.sp ? SPECIALS[w.sp].name : '', full: 1, reloading: false, special: true };
@@ -742,5 +743,5 @@ const Sim = (() => {
     return { name: q.name, full: re ? 1 - re / q.reload : w.ammo[w.sel] / q.ammo, reloading: re > 0, special: false };
   }
 
-  return { point, hurt, gun, SPECIALS, SLOT, CELL, BURN, FRIDGE, BLAST_AT, BUILD, WARNING, CANISTER, CLOD, FUEL, MAXP, LEFT, sizeFor, EMPTY, DIRT, ROCK, WEAPONS, WIN, MAXHP, L, R, U, D, FIRE, JUMP, ROPE, NEXT, PREV, DIG, sin, cos, angle, create, join, pack, unpack, step, copyInto, hash };
+  return { point, hurt, gun, charge, LASER, SPECIALS, SLOT, CELL, BURN, FRIDGE, BLAST_AT, BUILD, WARNING, CANISTER, CLOD, FUEL, MAXP, LEFT, sizeFor, EMPTY, DIRT, ROCK, WEAPONS, WIN, MAXHP, L, R, U, D, FIRE, JUMP, ROPE, NEXT, PREV, DIG, sin, cos, angle, create, join, pack, unpack, step, copyInto, hash };
 })();

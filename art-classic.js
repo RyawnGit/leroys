@@ -137,8 +137,7 @@ const ClassicArt = (() => {
     if (v.e === 'nuke') { burst(v.x, v.y, 120, 5, FIRE, 90); shake = 12; }
     if (v.e === 'pick') burst(v.x, v.y, 14, 1.2, ['#ffd23f', '#fff'], 30);
     if (v.e === 'pile') burst(v.x, v.y, 40, 2.2, ['#7a4e2e', '#b27e4e', '#523220'], 40);
-    if (v.e === 'dig') burst(v.x, v.y, 6, 0.9, DUST, 25);
-    if (v.e === 'laser') burst(v.x, v.y, 2, 1.1, ['#ff5a6a', '#ffd0d4', '#fff'], 12);
+    if (v.e === 'laser') { burst(v.x, v.y, 2, 1.1, ['#ff5a6a', '#ffd0d4', '#fff'], 12); if (Math.random() < 0.3) burst(v.x, v.y, 1, 0.9, DUST, 25); }
     if (v.e === 'heal') burst(v.x, v.y, 16, 1, ['#fff', '#7fe3a0'], 30);
   }
   function particles(s) {
@@ -168,11 +167,11 @@ const ClassicArt = (() => {
   function draw(s, me, names, note, snap, touch, big) {
     if (s.W !== W || s.H !== H) resize(s.W, s.H);
     terrain(s.t);
-    const w = s.w[me], under = touch ? 0 : HUD; // phones show the HUD beside the picture
-    const tx = Math.max(0, Math.min(W - VW, w.x - VW / 2)), ty = Math.max(0, Math.min(H - VH + under, w.y - VH / 2));
+    const w = s.w[me], under = touch ? 0 : HUD, e = Math.round(View.edge); // phones show the HUD at the sides, and may look past the map there so nobody hides under the buttons
+    const tx = Math.max(-e, Math.min(W - VW + e, w.x - VW / 2)), ty = Math.max(0, Math.min(H - VH + under, w.y - VH / 2));
     if (snap) { cx = tx; cy = ty; bits = []; }
     cx += (tx - cx) * 0.18; cy += (ty - cy) * 0.18;
-    const ox = Math.max(0, Math.min(W - VW, Math.round(cx + (Math.random() - 0.5) * shake))), oy = Math.max(0, Math.min(H - VH + under, Math.round(cy + (Math.random() - 0.5) * shake)));
+    const ox = Math.max(-e, Math.min(W - VW + e, Math.round(cx + (Math.random() - 0.5) * shake))), oy = Math.max(0, Math.min(H - VH + under, Math.round(cy + (Math.random() - 0.5) * shake)));
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#141017'; g.fillRect(0, 0, VW, VH);
     g.drawImage(land, -ox, -oy); g.drawImage(Gore.canvas, -ox, -oy);
@@ -233,7 +232,7 @@ const ClassicArt = (() => {
       if (q.jet) { const h = 3 + (s.tick >> 1) % 3; px(bx, y + 3, 3, h, FIRE[2]); px(bx + 1, y + 3, 1, h - 1, FIRE[1]); }
       px(bx, y - 2, 3, 5, '#8b93a3'); px(bx, y - 1, 3, 1, '#d9462b');
       if (!q.safe || s.tick % 8 < 5) g.drawImage(sprites[i][q.walk ? (s.tick >> 3) & 1 : 0][q.face > 0 ? 0 : 1], x - 4 - OX, y - 5 - OY);
-      line(x + c * 2, y + n * 2, x + c * 7, y + n * 7, '#d5d9e2', q.sel === 1 || q.sel === 4 ? 2 : 1);
+      line(x + c * 2, y + n * 2, x + c * 7, y + n * 7, '#d5d9e2', !q.beam && (q.sel === 1 || q.sel === 4) ? 2 : 1);
       if (q.beam) {
         line(x + c * 7, y + n * 7, q.x + c * q.beam, q.y + n * q.beam, '#ff3048', 3);
         line(x + c * 7, y + n * 7, q.x + c * q.beam, q.y + n * q.beam, '#ffe3e6');
@@ -265,12 +264,13 @@ const ClassicArt = (() => {
 
     // HUD
     s.w.forEach((v, i) => {
-      const f = i / (s.w.length - 1), x = 6 + f * (VW - 12), c = v.gone ? '#7a7280' : team(i).l;
+      const f = i / (s.w.length - 1), m = 6 + View.edge, x = m + f * (VW - 2 * m), c = v.gone ? '#7a7280' : team(i).l;
       text(names[i], x, 5, c, 1, f); text(v.gone ? 'LEFT' : v.kills, x, v.gone ? 13 : 12, v.gone ? c : '#fff', v.gone ? 1 : 2, f);
     });
     text('FIRST TO ' + s.win, VW / 2, s.w.length > 2 ? 26 : 5, '#a89fb0', 1, 0.5);
     if (!touch) {
     const hy = VH - 29;
+    text('LASER', 6, hy - 18, '#cfc7d6'); bar(34, hy - 17, 60, Sim.charge(w), w.re[Sim.LASER] ? '#8a8296' : '#ff5a6a');
     text('JETPACK', 6, hy - 9, '#cfc7d6'); bar(34, hy - 8, 60, w.fuel / Sim.FUEL, '#5fb4d8');
     text('HEALTH', 6, hy, '#cfc7d6'); bar(34, hy + 1, 60, w.hp / Sim.MAXHP, w.hp > 30 ? '#7fd06a' : '#e0483e');
     const q = Sim.gun(w);

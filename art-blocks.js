@@ -214,7 +214,7 @@ precision mediump float; void main() {}`;
     if (v.e === 'nuke') { boom(v.x, v.y, 34, 60); flash = 1; shake = 14; }
     if (v.e === 'flame') shake = Math.min(6, shake + 2);
     if (v.e === 'pile') scatter(v.x, v.y, 26, 2, DUST, 45, 1.8);
-    if (v.e === 'dig') scatter(v.x, v.y, 5, 0.9, DUST, 26, 1.2);
+    if (v.e === 'laser' && Math.random() < 0.3) scatter(v.x, v.y, 1, 0.9, DUST, 26, 1.2);
     if (v.e === 'pick') scatter(v.x, v.y, 12, 1.2, ['#ffd23f', '#ffffff'], 30, 1.1, 1);
     if (v.e === 'heal') scatter(v.x, v.y, 12, 1, ['#ffffff', '#7fe3a0'], 30, 1.1, 1);
     if (v.e === 'laser') scatter(v.x, v.y, 1, 1.1, ['#ff5a6a', '#ffd0d4'], 12, 1, 1);
@@ -279,7 +279,7 @@ precision mediump float; void main() {}`;
       if (q.rope) { const dx = q.rx - x, dy = q.ry - y, l = Math.sqrt(dx * dx + dy * dy) || 1; box(x + dx / 2, y + dy / 2, Z, l, 0.8, 0.8, '#e0cf9c', 0, dx / l, dy / l); box(q.rx, q.ry, Z, 3, 3, 3, '#ffffff'); }
       if (!q.safe || s.tick % 8 < 5) { put(q.walk && (s.tick >> 3) & 1 ? step : stand, x, y, Z, q.face); put(PACK, x, y, Z, q.face); }
       if (q.jet) { for (let n = 0; n < 5; n++) { const k = 2.6 - n * 0.4; box(x - 4.5 * q.face, y + 4 + n * 1.8 + (s.tick * 7 % 5) * 0.2, Z, k, 2, k, FIRE[n], 1); } lamp(x - 4.5 * q.face, y + 8, 12, 30, [1, 0.5, 0.2], 0.5); }
-      put(q.sel >= Sim.SLOT ? SPECIAL : GUNS[q.sel], x + 1 * q.face, y + 0.6, Z + 4.2, 1, cs, sn);
+      put(q.beam ? GUNS[Sim.LASER] : q.sel >= Sim.SLOT ? SPECIAL : GUNS[q.sel], x + 1 * q.face, y + 0.6, Z + 4.2, 1, cs, sn);
       if (q.beam) {
         const l = q.beam - 7, ex = x + cs * q.beam, ey = y + sn * q.beam; if (l > 0) { box(x + cs * (7 + l / 2), y + sn * (7 + l / 2), Z + 3, l, 2.4, 2.4, '#ff3048', 1, cs, sn); box(x + cs * (7 + l / 2), y + sn * (7 + l / 2), Z + 3.4, l, 1, 2.6, '#ffe3e6', 1, cs, sn); }
         const k = 3 + (s.tick & 1) * 1.4; box(ex, ey, Z + 4, k, k, k, '#ffd0d4', 1, 0.7071, 0.7071); lamp(ex, ey, 16, 40, [1, 0.12, 0.12], 1.1);
@@ -320,10 +320,10 @@ precision mediump float; void main() {}`;
   }
   function draw(s, me, names, note, snap, touch, big) {
     if (!sized) measure(touch);
-    const w = s.w[me], maxX = s.W - VW, maxY = s.H - VH + (touch ? 0 : HUD), clamp = (v, m) => Math.max(0, Math.min(m, v)), tx = clamp(w.x - VW / 2, maxX), ty = clamp(w.y - VH / 2, maxY);
+    const w = s.w[me], maxX = s.W - VW, maxY = s.H - VH + (touch ? 0 : HUD), clamp = (v, m, e = 0) => Math.max(-e, Math.min(m + e, v)), e = View.edge, tx = clamp(w.x - VW / 2, maxX, e), ty = clamp(w.y - VH / 2, maxY);
     if (snap) { cx = tx; cy = ty; bits = []; booms = []; flash = 0; }
     cx += (tx - cx) * 0.18; cy += (ty - cy) * 0.18;
-    const ox = clamp(cx + (Math.random() - 0.5) * shake, maxX), oy = clamp(cy + (Math.random() - 0.5) * shake, maxY), cam = camera(ox + VW / 2, oy + VH / 2);
+    const ox = clamp(cx + (Math.random() - 0.5) * shake, maxX, e), oy = clamp(cy + (Math.random() - 0.5) * shake, maxY), cam = camera(ox + VW / 2, oy + VH / 2);
     g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     if (setup()) {
       keepUp(); if (s.W !== W || s.H !== H) resize(s.W, s.H);
@@ -339,12 +339,13 @@ precision mediump float; void main() {}`;
     });
     const end = s.w.length - 1;
     s.w.forEach((v, i) => {
-      const f = i / end, x = 7 + f * (VW - 14), al = i === 0 ? 'left' : i === end ? 'right' : 'center', c = v.gone ? '#7a7280' : team(i)[2];
+      const f = i / end, m = 7 + View.edge, x = m + f * (VW - 2 * m), al = i === 0 ? 'left' : i === end ? 'right' : 'center', c = v.gone ? '#7a7280' : team(i)[2];
       text(names[i].toUpperCase(), x, 7, 5.6, c, al); text(v.gone ? 'LEFT' : v.kills, x, v.gone ? 15 : 16, v.gone ? 5 : 10, v.gone ? c : '#fff', al);
     });
     text('FIRST TO ' + s.win, VW / 2, end > 1 ? 28 : 7, 5, '#cfc7d6');
     if (!touch) {
       const q = Sim.gun(w);
+      text('LASER', 7, VH - 44.5, 5, '#cfc7d6', 'left'); bar(34, VH - 46, 60, 3, Sim.charge(w), w.re[Sim.LASER] ? '#8a8296' : '#ff5a6a');
       text('JETPACK', 7, VH - 35.5, 5, '#cfc7d6', 'left'); bar(34, VH - 37, 60, 3, w.fuel / Sim.FUEL, '#5fb4d8');
       text('HEALTH', 7, VH - 26.5, 5, '#cfc7d6', 'left'); bar(34, VH - 28, 60, 3, w.hp / Sim.MAXHP, w.hp > 30 ? '#7fd06a' : '#e0483e');
       text(q.name, 7, VH - 17.5, 5.4, q.special ? '#ffd23f' : '#fff', 'left'); bar(7, VH - 12, 87, 3, q.full, q.reloading ? '#8a8296' : '#f2c14e'); if (q.reloading) text('RELOADING', 98, VH - 10.5, 5, '#cfc7d6', 'left');

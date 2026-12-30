@@ -17,15 +17,19 @@ const View = (() => {
 
   function dress(looks) { who = looks; art.dress(looks); }
   const landscape = () => innerWidth > innerHeight;
+  let edge = 0; // how much of the picture's sides the phone controls cover, so the scores can keep clear
   function fit() {
     const touch = document.body.classList.contains('touch');
-    let w = innerWidth, h = innerHeight;
-    if (touch) { const p = getComputedStyle($('insets')); w -= 2 * (124 + Math.max(parseFloat(p.paddingLeft) || 0, parseFloat(p.paddingRight) || 0)); h -= 12; }
+    let w = innerWidth, h = innerHeight, side = 0;
+    if (touch) { // the controls may lie over the picture's edges, but not far enough to hide the action
+      const p = getComputedStyle($('insets')); side = 124 + Math.max(parseFloat(p.paddingLeft) || 0, parseFloat(p.paddingRight) || 0); w -= 2 * (side - 76);
+    }
     let k = Math.min(w / 320, h / 200);
     const d = devicePixelRatio || 1; // both looks use the same size, in whole screen pixels so classic stays crisp
     if (!touch && k * d >= 2) k = Math.floor(k * d) / d;
     canvas.style.width = 320 * k + 'px'; canvas.style.height = 200 * k + 'px';
-    document.body.style.setProperty('--side', (innerWidth - 320 * k) / 2 + 'px');
+    const gap = (innerWidth - 320 * k) / 2; edge = Math.max(0, side - gap) / k;
+    document.body.style.setProperty('--side', Math.max(side, gap) + 'px');
   }
   addEventListener('resize', fit);
 
@@ -53,6 +57,8 @@ const View = (() => {
     minimap(m.getContext('2d'), s, 4, 4, 208, h);
     set('hp', Math.round(w.hp), v => { $('hp').style.width = v + '%'; });
     set('jet', Math.round(100 * w.fuel / Sim.FUEL), v => { $('jet').style.width = v + '%'; });
+    set('laser', Math.round(100 * Sim.charge(w)), v => { $('laser').style.width = v + '%'; });
+    set('hot', w.re[Sim.LASER] > 0, v => { $('laser').classList.toggle('reloading', v); });
     set('gun', slot, () => {
       $('gun').classList.toggle('special', q.special);
       $('gunName').textContent = q.name;
@@ -84,5 +90,5 @@ const View = (() => {
       if (isNew) { heard.set(key, tick); Sound.play(v, v.o === me); }
     }
   }
-  return { dress, portrait: (o, gun) => art.portrait(o, gun), start: () => setLook(look), choose, fit, minimap, draw, events, particles: s => { Gore.step(s); art.particles(s); }, landscape, get pixel() { return !!art.pixel; }, get colors() { return art.colors; } };
+  return { dress, portrait: (o, gun) => art.portrait(o, gun), start: () => setLook(look), choose, fit, minimap, draw, events, particles: s => { Gore.step(s); art.particles(s); }, landscape, get edge() { return edge; }, get pixel() { return !!art.pixel; }, get colors() { return art.colors; } };
 })();
