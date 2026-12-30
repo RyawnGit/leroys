@@ -1,0 +1,35 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Leroys sync test</title><pre id="out">running</pre>
+<script src="sim.js"></script><script src="net.js"></script>
+<script>
+// Two sessions over a fake laggy, out-of-order network with random buttons. Both must
+// match a plain replay of the real inputs.
+function match(seed, frames, base, jitter) {
+  let now = 0; const wire = [], S = [];
+  for (const me of [0, 1]) S[me] = new Session(me, seed, m => wire.push({ to: 1 - me, at: now + base + Math.random() * jitter, m: JSON.stringify(m) }));
+  const keys = [0, 0], stats = { boom: 0, die: 0, laser: 0, hook: 0, heal: 0 }; let desync = false;
+  for (; now < frames * 3 && (S[0].frame < frames || S[1].frame < frames); now++) {
+    for (let i = wire.length - 1; i >= 0; i--) if (wire[i].at <= now) { const p = wire.splice(i, 1)[0]; S[p.to].receive(JSON.parse(p.m)); }
+    for (const me of [0, 1]) {
+      if (Math.random() < 0.15) keys[me] ^= 1 << Math.floor(Math.random() * 10);
+      if (S[me].frame < frames) S[me].advance(keys[me], []); else S[me].transmit();
+      desync = desync || S[me].desynced;
+    }
+  }
+  for (const me of [0, 1]) { // deliver everything, then settle
+    for (const p of wire.filter(p => p.to === me).sort((a, b) => a.at - b.at)) S[me].receive(JSON.parse(p.m));
+    if (S[me].wrong < S[me].frame) { const n = S[me].frame; S[me].frame = S[me].wrong; Sim.copyInto(S[me].state, S[me].snaps[S[me].wrong % 64]); while (S[me].frame < n) S[me].run([]); }
+  }
+  const truth = Sim.create(seed), ev = [];
+  for (let f = 0; f < frames; f++) Sim.step(truth, S[0].inputs[0][f], S[1].inputs[1][f], ev);
+  for (const e of ev) if (e.e in stats) stats[e.e]++;
+  const h = [S[0].state, S[1].state, truth].map(Sim.hash);
+  return { ok: h[0] === h[1] && h[1] === h[2] && !desync && S[0].frame === frames && S[1].frame === frames, ticks: now, rollbacks: S[0].rollbacks, rounds: truth.round, kills: truth.w.map(w => w.kills), ...stats };
+}
+setTimeout(() => {
+  const t0 = performance.now(), rows = [];
+  [[1, 0], [3, 2], [6, 4], [12, 8]].forEach(([b, j], i) => { for (let k = 0; k < 3; k++) rows.push({ lag: b + '+' + j, ...match(i * 10 + k + 1, 5000, b, j) }); });
+  const s = Sim.create(5), t1 = performance.now(); for (let i = 0; i < 2000; i++) { const c = Sim.copyInto({}, s); Sim.step(s, 17, 34, []); }
+  window.result = { pass: rows.every(r => r.ok), msPerTick: (performance.now() - t1) / 2000, rows };
+  document.getElementById('out').textContent = (result.pass ? 'PASS' : 'FAIL') + ' ' + Math.round(t1 - t0) + 'ms, ' + result.msPerTick.toFixed(3) + ' ms per tick\n' + rows.map(r => JSON.stringify(r)).join('\n');
+}, 50);
+</script>

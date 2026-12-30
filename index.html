@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leroys</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #141017; color: #ece6dc; font: 16px/1.45 Consolas, Menlo, monospace; }
+  #game { display: none; image-rendering: pixelated; }
+  .playing { overflow: hidden; }
+  .playing #game { display: block; }
+  .panel { width: min(440px, 100vw - 32px); padding: 24px 0; }
+  #pause { position: fixed; inset: 0; margin: auto; height: max-content; padding: 24px; background: #211a26; border: 2px solid #b27e4e; }
+  [hidden] { display: none !important; }
+  h1 { margin: 0 0 4px; font-size: 56px; line-height: 1; letter-spacing: 2px; color: #8fd14f; text-shadow: 4px 4px 0 #4f8a2c; }
+  h2 { margin: 0 0 12px; font-size: 20px; }
+  p { margin: 0 0 20px; }
+  label { display: block; margin-bottom: 4px; color: #b9adbd; }
+  input, button { font: inherit; padding: 11px 14px; border: 2px solid #5b4a60; background: #211a26; color: inherit; border-radius: 0; }
+  input { width: 100%; }
+  #join { text-transform: uppercase; }
+  button { cursor: pointer; background: #7a4e2e; border-color: #b27e4e; }
+  button:hover { background: #91603a; }
+  button.quiet { background: none; border-color: #5b4a60; }
+  :focus-visible { outline: 2px solid #ffd76a; outline-offset: 2px; }
+  .full { width: 100%; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; min-width: 0; } .row > button { flex: none; }
+  .stack > * + * { margin-top: 16px; }
+  #status { min-height: 24px; margin: 16px 0; color: #ffd76a; } #status.bad { color: #ff9a86; }
+  #code { font-size: 48px; letter-spacing: 8px; color: #ffd76a; user-select: all; }
+  table { width: 100%; border-collapse: collapse; } td { padding: 4px 0; border-top: 1px solid #3a2f40; } td + td { text-align: right; color: #ffd76a; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Leroys game"></canvas>
+
+<main class="panel" id="menu">
+  <h1>LEROYS</h1>
+  <p>Two worms, one map, no taking turns.</p>
+  <div class="stack">
+    <div><label for="name">Your name</label><input id="name" maxlength="12" autocomplete="off"></div>
+    <button class="full" id="host">Host a game</button>
+    <form id="joinForm"><label for="join">Join with a code</label><div class="row"><input id="join" maxlength="6" autocomplete="off" spellcheck="false"><button>Join</button></div></form>
+    <button class="full quiet" id="practice">Practise alone</button>
+  </div>
+  <div id="status" role="status"></div>
+  <table>
+    <tr><td>Move and aim</td><td>WASD or arrows</td></tr>
+    <tr><td>Fire</td><td>J or Z</td></tr>
+    <tr><td>Jump, let go of rope</td><td>K, X or Space</td></tr>
+    <tr><td>Rope (hold + up/down for length)</td><td>L or C</td></tr>
+    <tr><td>Dig</td><td>F, V or left + right</td></tr>
+    <tr><td>Change weapon</td><td>Q and E</td></tr>
+    <tr><td>Sound on/off, menu</td><td>M, Esc</td></tr>
+  </table>
+</main>
+
+<section class="panel" id="waiting" hidden>
+  <h2>Give this code to the other player</h2>
+  <p id="code"></p>
+  <p>The game starts as soon as they join. Keep this page open.</p>
+  <div class="row"><button id="copy">Copy code</button><button class="quiet" id="cancel">Cancel</button></div>
+</section>
+
+<section class="panel" id="pause" hidden>
+  <h2>Menu</h2>
+  <p>The fight carries on while this is open.</p>
+  <div class="row"><button id="resume">Keep playing</button><button class="quiet" id="leave">Leave game</button></div>
+</section>
+
+<script src="sim.js"></script>
+<script src="net.js"></script>
+<script src="render.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
