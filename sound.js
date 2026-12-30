@@ -31,6 +31,7 @@ const Sound = (() => {
     v.gain.setValueAtTime(0.001, t); v.gain.linearRampToValueAtTime(0.45, t + 0.06); v.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
     o.connect(f); f.connect(v); v.connect(out); for (const n of [o, wob]) { n.start(t); n.stop(t + 0.7); }
   }
+  let lastBomb = 0;
   function play(v, mine) {
     if (!ac || muted) return;
     const k = mine ? 1 : 0.6;
@@ -52,6 +53,13 @@ const Sound = (() => {
     if (v.e === 'hop') tone('triangle', 0.1, 0.08, 150, 240);
     if (v.e === 'flame') { hiss(1.2, 1.6, 900, 200); tone('sine', 0.4, 0.5, 90, 40); }
     if (v.e === 'siren') for (let i = 0; i < 3; i++) setTimeout(() => tone('sawtooth', 0.2, 0.3, 420, 820), i * 320);
+    if (v.e === 'raid') { // the wail goes up and down; hammering while the shelter goes up
+      const o = ac.createOscillator(), t = ac.currentTime; o.type = 'sawtooth'; o.frequency.setValueAtTime(260, t);
+      for (let i = 0; i < 3; i++) { o.frequency.linearRampToValueAtTime(620, t + i * 0.9 + 0.5); o.frequency.linearRampToValueAtTime(300, t + i * 0.9 + 0.9); }
+      env(o, 0.22, 2.7); for (let i = 0; i < 4; i++) setTimeout(() => tone('square', 0.12, 0.05, 900, 500), i * 150);
+    }
+    if (v.e === 'plane') { tone('sawtooth', 0.35, 2.6, 150, 85); tone('square', 0.14, 2.6, 76, 44); }
+    if (v.e === 'bomb' && ac.currentTime - lastBomb > 0.08) { lastBomb = ac.currentTime; hiss(0.9, 0.45, 1300, 70); tone('sine', 0.5, 0.25, 120, 38); } // many at once: play a few
     if (v.e === 'nuke') { hiss(2.6, 3.2, 1200, 40); tone('sine', 1.4, 2.2, 90, 22); }
     if (v.e === 'heal') tone('triangle', 0.35, 0.3, 520, 1040);
   }

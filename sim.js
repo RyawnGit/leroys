@@ -19,12 +19,13 @@ const Sim = (() => {
   ];
   const LASER = 0, BAZOOKA = 1, SHOTGUN = 2, CHAINGUN = 3, GRENADE = 4;
   // One-shot weapons from crates. They sit in an extra slot after the normal weapons.
-  const SPECIALS = [null, { name: 'NUKE' }, { name: 'NAPALM', speed: 3.4, recoil: 0.4 }, { name: 'SHEEP' }, { name: 'DIRT BOMB', speed: 3.4, recoil: 0.2 }];
+  const SPECIALS = [null, { name: 'NUKE' }, { name: 'NAPALM', speed: 3.4, recoil: 0.4 }, { name: 'SHEEP' }, { name: 'DIRT BOMB', speed: 3.4, recoil: 0.2 }, { name: 'AIR RAID' }];
   const FUEL = 100; // jetpack: under two seconds of thrust
-  const NUKE = 1, NAPALM = 2, SHEEP = 3, DIRTBOMB = 4, SLOT = WEAPONS.length, CANISTER = 6, CLOD = 7; // napalm and dirt bombs in flight
+  const NUKE = 1, NAPALM = 2, SHEEP = 3, DIRTBOMB = 4, RAID = 5, SLOT = WEAPONS.length, CANISTER = 6, CLOD = 7; // napalm and dirt bombs in flight
   const FRIDGE = 190, BLAST_AT = 130; // ticks inside the fridge, and how many are left when the nuke goes off
+  const BUILD = 40, WARNING = 80;     // ticks to put the shelter up, and from the siren to the plane
   const CELL = 8, BURN = 240;         // napalm burns in 8x8 cells
-  const LISTS = ['p', 'boxes', 'fire', 'sheep', 'nukes'];
+  const LISTS = ['p', 'boxes', 'fire', 'sheep', 'nukes', 'raids', 'bombs'];
   const PELLET_DMG = { [SHOTGUN]: 6, [CHAINGUN]: 4 };
 
   const SIN = new Float64Array(ANG);
@@ -114,13 +115,14 @@ const Sim = (() => {
     carve(s, p.x, p.y, 9);
     w.x = p.x; w.y = p.y; w.vx = w.vy = 0; w.hp = MAXHP; w.dead = 0; w.safe = 60;
     w.rope = 0; w.beam = 0; w.cool = 0; w.face = p.x < s.W / 2 ? 1 : -1; w.aim = 0; w.aimT = 0;
-    w.sp = 0; w.fr = 0; w.fuel = FUEL; w.jet = 0; if (!w.guns.includes(w.sel)) w.sel = w.guns[0];
+    w.sp = 0; w.fr = 0; w.sh = 0; w.fuel = FUEL; w.jet = 0; if (!w.guns.includes(w.sel)) w.sel = w.guns[0];
+    w.hurtBy = Array(MAXP).fill(0); w.hurtAt = Array(MAXP).fill(-1e6);
     w.ammo = WEAPONS.map(q => q.ammo); w.re = WEAPONS.map(() => 0);
   }
   const EVERY = WEAPONS.map((_, k) => k);
   // bot: 0 for a person, else skill 1 to 3. The b fields are a bot's memory: target, waypoint, timers (see think).
-  const newWorm = (guns = EVERY, bot = 0) => ({ guns: guns.slice(), bot, bt: -1, bg: 0, bx: 0, by: 0, bn: 0, bs: 0, bk: 0, be: 0, bm: 0, bi: 0, ox: 0, oy: 0, x: 0, y: 0, vx: 0, vy: 0, hp: 0, dead: 0, gone: 0, safe: 0, face: 1, aim: 0, aimT: 0, prev: 0, sel: 0, cool: 0, sp: 0, was: 0, fr: 0, fuel: 0, jet: 0,
-    beam: 0, kills: 0, ground: 0, walk: 0, digT: 0, rope: 0, rt: 0, rx: 0, ry: 0, rvx: 0, rvy: 0, rl: 0, ammo: [], re: [] });
+  const newWorm = (guns = EVERY, bot = 0) => ({ guns: guns.slice(), bot, bt: -1, bg: 0, bx: 0, by: 0, bn: 0, bs: 0, bk: 0, be: 0, bm: 0, bi: 0, ox: 0, oy: 0, x: 0, y: 0, vx: 0, vy: 0, hp: 0, dead: 0, gone: 0, safe: 0, face: 1, aim: 0, aimT: 0, prev: 0, sel: 0, cool: 0, sp: 0, was: 0, fr: 0, sh: 0, fuel: 0, jet: 0,
+    beam: 0, kills: 0, ground: 0, walk: 0, digT: 0, rope: 0, rt: 0, rx: 0, ry: 0, rvx: 0, rvy: 0, rl: 0, ammo: [], re: [], hurtBy: [], hurtAt: [] }); // hurtBy, hurtAt: damage each player did to this one, and when last
 
   const COUNT = 180; // three seconds of 3, 2, 1
   function startRound(s) {
@@ -132,9 +134,9 @@ const Sim = (() => {
     for (const w of s.w) { w.kills = 0; w.dead = 1; w.x = s.W / 2; w.y = s.H / 2; }
     s.w.forEach((w, i) => { if (!w.gone) spawn(s, i); });
   }
-  function create(seed, players = 2, guns = [], bots = []) { // guns: which weapons each player brought; bots: skill, or 0 for a person
+  function create(seed, players = 2, guns = [], bots = [], win = WIN) { // guns: which weapons each player brought; bots: skill, or 0 for a person; win: kills needed
     const [W, H] = sizeFor(players);
-    const s = { tick: 0, rng: seed | 0, round: 0, count: 0, W, H, t: new Uint8Array(W * H), w: Array.from({ length: players }, (_, i) => newWorm(guns[i], bots[i])), p: [] };
+    const s = { tick: 0, rng: seed | 0, win, round: 0, count: 0, W, H, t: new Uint8Array(W * H), w: Array.from({ length: players }, (_, i) => newWorm(guns[i], bots[i])), p: [] };
     for (const k of LISTS) s[k] = [];
     startRound(s);
     return s;
@@ -142,6 +144,7 @@ const Sim = (() => {
   // Someone new takes slot i in a match that is under way. Everyone else keeps their place and score.
   function join(s, i, guns) {
     s.w[i] = newWorm(guns);
+    for (const w of s.w) if (w.hurtBy.length) { w.hurtBy[i] = 0; w.hurtAt[i] = -1e6; } // not the last owner's damage
     if (s.over) { s.round++; startRound(s); } else spawn(s, i);
     s.count = COUNT;
   }
@@ -160,7 +163,7 @@ const Sim = (() => {
     const t = dst.t && dst.t.length === src.t.length ? dst.t : new Uint8Array(src.t.length);
     Object.assign(dst, src);
     dst.t = t; t.set(src.t);
-    dst.w = src.w.map(w => ({ ...w, ammo: w.ammo.slice(), re: w.re.slice() }));
+    dst.w = src.w.map(w => ({ ...w, ammo: w.ammo.slice(), re: w.re.slice(), hurtBy: w.hurtBy.slice(), hurtAt: w.hurtAt.slice() }));
     for (const k of LISTS) dst[k] = src[k].map(p => ({ ...p }));
     dst.flows = src.flows.map(f => ({ ...f, q: f.q.slice() }));
     return dst;
@@ -169,7 +172,7 @@ const Sim = (() => {
     let h = 2166136261;
     const add = v => { h = Math.imul(h ^ v, 16777619); };
     for (let i = 0; i < s.t.length; i++) add(s.t[i]);
-    const nums = [s.tick, s.rng, s.round, s.over, s.winner, s.crate, s.cx, s.cy, s.crateT, s.boxT, s.count];
+    const nums = [s.tick, s.rng, s.win, s.round, s.over, s.winner, s.crate, s.cx, s.cy, s.crateT, s.boxT, s.count];
     for (const w of s.w) for (const k in w) typeof w[k] === 'number' ? nums.push(w[k]) : nums.push(...w[k]);
     for (const k of LISTS) { nums.push(s[k].length); for (const p of s[k]) nums.push(...Object.values(p)); }
     for (const f of s.flows) nums.push(f.o, f.left, ...f.q);
@@ -177,27 +180,31 @@ const Sim = (() => {
     return h >>> 0;
   }
 
+  const CREDIT = 300; // ticks
   function hurt(s, i, amount, by, ev) {
     const w = s.w[i];
-    if (w.dead || w.safe || w.fr || s.over) return;
+    if (w.dead || w.safe || w.fr || w.sh || s.over) return;
+    if (by !== i) { w.hurtBy[by] += Math.min(amount, w.hp); w.hurtAt[by] = s.tick; } // only the health it really took
     w.hp -= amount;
     ev.push({ e: 'hurt', o: i, x: w.x, y: w.y, n: amount });
     if (w.hp > 0) return;
     w.hp = 0; w.dead = 120; w.rope = 0; w.beam = 0;
     ev.push({ e: 'die', o: i, x: w.x, y: w.y });
+    // The kill goes to whoever did the most damage this life, if they landed some in the last five seconds. Ties go to the last hit.
     let killer = by;
-    if (by === i) { // blew yourself up: a point to the only rival, or one off your own score
+    s.w.forEach((e, j) => { if (j !== i && !e.gone && s.tick - w.hurtAt[j] <= CREDIT && (killer === i || w.hurtBy[j] > w.hurtBy[killer])) killer = j; });
+    if (killer === i) { // blew yourself up: a point to the only rival, or one off your own score
       if (s.w.length > 2) { w.kills = Math.max(0, w.kills - 1); return; }
       killer = 1 - i;
     }
-    if (++s.w[killer].kills >= WIN) { s.over = 1; s.winner = killer; }
+    if (++s.w[killer].kills >= s.win) { s.over = 1; s.winner = killer; }
   }
-  function explode(s, x, y, r, dmg, o, ev) {
+  function explode(s, x, y, r, dmg, o, ev, note = { e: 'boom', o, x, y, r }) {
     carve(s, x, y, r);
-    ev.push({ e: 'boom', o, x, y, r });
+    ev.push(note);
     for (let i = 0; i < s.w.length; i++) {
       const w = s.w[i], dx = w.x - x, dy = w.y - y, d = Math.sqrt(dx * dx + dy * dy), reach = r + 10;
-      if (w.dead || d >= reach) continue;
+      if (w.dead || w.sh || d >= reach) continue;
       const f = 1 - d / reach, m = d || 1;
       w.vx += dx / m * f * 3; w.vy += (d ? dy / m : -1) * f * 3;
       hurt(s, i, dmg * Math.min(1, f * 1.4), o, ev);
@@ -209,6 +216,11 @@ const Sim = (() => {
   function fireSpecial(s, i, ev) {
     const w = s.w[i], k = w.sp, a = angle(w), c = cos(a), n = sin(a);
     if (k === NUKE) { w.fr = FRIDGE; w.rope = 0; w.vx = 0; ev.push({ e: 'siren', o: i, x: w.x, y: w.y }); }
+    else if (k === RAID) {
+      w.sh = 1; w.rope = 0; carve(s, w.x, w.y - 3, 12);
+      s.raids.push({ o: i, n: 0, dir: w.face, x: w.face > 0 ? -60 : s.W + 60, at: w.face > 0 ? 11 : s.W - 11, c: 0 });
+      ev.push({ e: 'raid', o: i, x: w.x, y: w.y });
+    }
     else if (k === NAPALM || k === DIRTBOMB) {
       const kind = k === NAPALM ? CANISTER : CLOD;
       s.p.push({ k: kind, o: i, x: w.x + c * 5, y: w.y + n * 5, vx: c * SPECIALS[k].speed + w.vx * 0.3, vy: n * SPECIALS[k].speed + w.vy * 0.3, n: 0 });
@@ -309,6 +321,13 @@ const Sim = (() => {
       return;
     }
     for (let k = 0; k < WEAPONS.length; k++) if (w.re[k] && --w.re[k] === 0) w.ammo[k] = WEAPONS[k].ammo;
+    if (w.sh) { // sitting out an air raid. Jump or fire leaves early.
+      const over = !s.raids.some(r => r.o === i) && !s.bombs.some(b => b.o === i);
+      if (++w.sh > BUILD && (over || press & (JUMP | FIRE))) { w.sh = 0; w.safe = 30; }
+      w.fuel = Math.min(FUEL, w.fuel + 0.5); w.vx *= 0.5; w.vy = Math.min(5, w.vy + 0.065);
+      moveWorm(s, w, 0);
+      return;
+    }
     const slots = w.sp ? [...w.guns, SLOT] : w.guns, at = slots.indexOf(w.sel);
     if (press & NEXT) w.sel = slots[(at + 1) % slots.length];
     if (press & PREV) w.sel = slots[(at + slots.length - 1) % slots.length];
@@ -341,7 +360,7 @@ const Sim = (() => {
     }
     if (w.sel === SLOT) { if ((press & FIRE) && w.sp && !s.over) fireSpecial(s, i, ev); } // needs a fresh press, so grabbing a crate mid-fight can't set it off
     else if (inp & FIRE) fire(s, i, ev);
-    if (w.dead || w.fr) return;
+    if (w.dead || w.fr || w.sh) return;
     stepRope(s, i, ev);
     w.vy += 0.065;
     if (w.ground && !dir) w.vx *= 0.8; else w.vx *= w.ground ? 0.97 : 0.995;
@@ -416,13 +435,39 @@ const Sim = (() => {
     }
     for (let i = 0; i < s.w.length; i++) {
       const w = s.w[i], dx = w.x - k.x, dy = w.y - k.y, d = Math.sqrt(dx * dx + dy * dy);
-      if (w.dead || i === k.o || d > r1 || (k.hit >> i) & 1) continue;
+      if (w.dead || w.sh || i === k.o || d > r1 || (k.hit >> i) & 1) continue;
       k.hit |= 1 << i;
       const m = d || 1; w.rope = 0; w.vx += dx / m * 4; w.vy += dy / m * 3 - 1.5;
       hurt(s, i, 110 - 75 * d / k.m, k.o, ev);
     }
     s.sheep = s.sheep.filter(q => { const dx = q.x - k.x, dy = q.y - k.y; return dx * dx + dy * dy > r1 * r1; });
     return r1 < k.m;
+  }
+
+  // ---- air raid: a plane crosses the top, dropping a row of bombs. Each blasts its way down through a quarter of
+  // the stage's worth of dirt. Falling through a tunnel costs it nothing, and rock stops it dead.
+  const BOMB = 14;
+  function stepRaid(s, r, ev) { // returns false once the plane has gone
+    if (++r.n < WARNING) return true;
+    if (r.n === WARNING) ev.push({ e: 'plane', o: r.o, x: r.x, y: 0 });
+    r.x += r.dir * 5;
+    for (; (r.x - r.at) * r.dir >= 0 && r.at > BORDER && r.at < s.W - BORDER; r.at += r.dir * 22)
+      s.bombs.push({ o: r.o, x: r.at + ri(s, 7) - 3, y: BORDER + 1, v: 1, left: s.H / 4 - BORDER - 1, c: r.c++ });
+    return r.x > -60 && r.x < s.W + 60;
+  }
+  function stepBomb(s, b, ev) { // returns false once spent
+    b.v = Math.min(4.5, b.v + 0.12);
+    const n = Math.ceil(b.v), blast = () => explode(s, b.x, b.y, BOMB, 45, b.o, ev, { e: 'bomb', o: b.o, x: b.x, y: b.y, r: BOMB, c: b.c, d: Math.round(b.left) });
+    for (let k = 0; k < n; k++) {
+      b.y += b.v / n;
+      if (s.w.some(w => hits(w, b.x, b.y))) { blast(); return false; }
+      if (!solidAt(s, b.x, b.y)) continue;
+      const rock = b.y >= s.H - BORDER || s.t[Math.floor(b.y) * s.W + Math.floor(b.x)] === ROCK;
+      blast();
+      b.left -= BOMB + 1; b.v = 1.2;
+      return !rock && b.left > BOMB;
+    }
+    return true;
   }
 
   // ---- sheep: hops after the owner's best-scoring rival, chewing through dirt. Only a nuke stops it.
@@ -461,7 +506,7 @@ const Sim = (() => {
     s.w.forEach((w, i) => { if (i !== q.o && !w.dead && (!goal || w.kills > goal.kills)) goal = w; });
     for (let i = 0; i < s.w.length; i++) {
       const w = s.w[i];
-      if (i !== q.o && !w.dead && !w.safe && !w.fr && Math.abs(w.x - q.x) < 9 && Math.abs(w.y - q.y) < 10) { explode(s, q.x, q.y, 20, 70, q.o, ev); return false; }
+      if (i !== q.o && !w.dead && !w.safe && !w.fr && !w.sh && Math.abs(w.x - q.x) < 9 && Math.abs(w.y - q.y) < 10) { explode(s, q.x, q.y, 20, 70, q.o, ev); return false; }
     }
     if (goal) {
       if (q.n % 12 === 1) sheepPath(s, q, goal);
@@ -565,12 +610,13 @@ const Sim = (() => {
     w.bt = -1;
     s.w.forEach((e, j) => {
       if (j === i || e.dead) return;
-      const d = far(w, e) * (sees(s, w, e) ? 0.5 : 1) * (e.fr ? 3 : 1);
+      const d = far(w, e) * (sees(s, w, e) ? 0.5 : 1) * (e.fr || e.sh ? 3 : 1);
       if (d < best) { best = d; w.bt = j; goal = e; }
     });
     w.bg = 0;
     if (!w.sp) for (const b of s.boxes) { const d = far(w, b); if (d < loot && d < Math.min(220, best)) { loot = d; goal = b; w.bg = 1; } }
     if (s.crate && w.hp < 60) { goal = { x: s.cx, y: s.cy }; w.bg = 1; }
+    if (w.y < s.H * 0.32 && (s.raids.some(r => r.o !== i) || s.bombs.some(b => b.o !== i))) { goal = { x: w.x, y: s.H * 0.5 }; w.bg = 1; } // siren: get underground
     if (goal) botPath(s, i, goal); else { w.bx = w.x; w.by = w.y; }
     if (w.bk < 0) w.bk++; else if (Math.abs(w.x - w.ox) + Math.abs(w.y - w.oy) < 4 && !w.bs && goal) { if (++w.bk > 9) w.bk = -5; } else w.bk = 0; // stuck: scramble for a second
     w.ox = w.x; w.oy = w.y;
@@ -580,7 +626,7 @@ const Sim = (() => {
   }
   function think(s, i) { // the buttons a bot holds this tick
     const w = s.w[i], k = SKILL[w.bot], e0 = w.bt;
-    if (w.dead || w.fr || s.over) { w.bs = 0; w.bn = 0; return 0; }
+    if (w.dead || w.fr || w.sh || s.over) { w.bs = 0; w.bn = 0; return 0; }
     if (--w.bn < 0) botPlan(s, i);
     let out = 0, dir = 0, up = false, off = 9;
     const tap = b => { if (!(w.prev & b)) out |= b; };
@@ -589,11 +635,12 @@ const Sim = (() => {
       if (Math.abs(off) > 0.012 && !(Math.abs(off) < 0.08 && w.aimT > 5)) out |= off > 0 ? D : U;
       off = Math.abs(off);
     };
-    const e = w.bt >= 0 ? s.w[w.bt] : null, d = e ? far(w, e) : 1e9, see = e && !e.dead && !e.safe && !e.fr && d < 260 && sees(s, w, e);
+    const e = w.bt >= 0 ? s.w[w.bt] : null, d = e ? far(w, e) : 1e9, see = e && !e.dead && !e.safe && !e.fr && !e.sh && d < 260 && sees(s, w, e);
     w.bs = see && w.bt === e0 ? w.bs + 1 : 0;
     // which weapon
     let want = -1;
-    if (w.sp === SHEEP || (w.sp === NUKE && d < 130) || (w.sp && w.sp !== NUKE && see && d > 40 && d < 200)) want = SLOT;
+    const alone = w.sp === SHEEP || w.sp === NUKE || w.sp === RAID; // needs no aiming
+    if (w.sp === SHEEP || (w.sp === NUKE && d < 130) || (w.sp === RAID && e && (e.y < s.H * 0.45 || w.hp < 45 || (s.tick >> 9) % 4 === 0)) || (w.sp && !alone && see && d > 40 && d < 200)) want = SLOT;
     else if (see) want = FAVOUR.find(g => w.guns.includes(g) && !w.re[g] && d >= REACH[g][0] && d <= REACH[g][1]) ?? -1;
     if (want >= 0 && w.sel !== want) tap(NEXT);
     // where to go
@@ -607,7 +654,7 @@ const Sim = (() => {
     }
     const climb = dy < -8 && w.fuel < 40 && w.bk >= 0; // jetpack nearly dry: haul yourself up on the rope
     // aim and shoot, or dig through whatever is in the way
-    if (want === SLOT && w.sel === SLOT && (w.sp === SHEEP || w.sp === NUKE)) tap(FIRE);
+    if (want === SLOT && w.sel === SLOT && alone) tap(FIRE);
     else if (see && want >= 0) {
       const [v, g] = FLIGHT[want], t = d / v, miss = w.be * k.miss, tx = e.x - w.x + e.vx * t, ty = e.y - w.y + (e.ground ? 0 : e.vy * t * 0.5) - g * t * t / 2, ax = tx - ty * miss, ay = ty + tx * miss;
       const side = Math.abs(ax) < 3 ? w.face : ax > 0 ? 1 : -1;
@@ -649,10 +696,12 @@ const Sim = (() => {
     stepFire(s, ev);
     s.sheep = s.sheep.filter(q => stepSheep(s, q, ev));
     s.nukes = s.nukes.filter(k => stepNuke(s, k, ev));
+    s.raids = s.raids.filter(r => stepRaid(s, r, ev));
+    s.bombs = s.bombs.filter(b => stepBomb(s, b, ev));
     for (const b of s.boxes) if (!solidAt(s, b.x, b.y + 5)) b.y += 1;
     if (--s.boxT <= 0) {
       s.boxT = 420 + ri(s, 360);
-      const luck = rnd(s), k = luck < 0.3 ? NAPALM : luck < 0.55 ? SHEEP : luck < 0.8 ? DIRTBOMB : NUKE;
+      const luck = rnd(s), k = luck < 0.24 ? NAPALM : luck < 0.45 ? SHEEP : luck < 0.65 ? DIRTBOMB : luck < 0.82 ? RAID : NUKE;
       if (s.boxes.length < s.w.length + 1) for (let n = 0; n < 60; n++) {
         const x = 14 + ri(s, s.W - 28), y = 14 + ri(s, s.H - 28);
         if (rockFree(s, x, y)) { carve(s, x, y, 7); s.boxes.push({ x, y, k }); break; }
@@ -670,5 +719,5 @@ const Sim = (() => {
     return { name: q.name, full: re ? 1 - re / q.reload : w.ammo[w.sel] / q.ammo, reloading: re > 0, special: false };
   }
 
-  return { gun, SPECIALS, SLOT, CELL, BURN, FRIDGE, BLAST_AT, CANISTER, CLOD, FUEL, MAXP, LEFT, sizeFor, EMPTY, DIRT, ROCK, WEAPONS, WIN, MAXHP, L, R, U, D, FIRE, JUMP, ROPE, NEXT, PREV, DIG, sin, cos, angle, create, join, pack, unpack, step, copyInto, hash };
+  return { hurt, gun, SPECIALS, SLOT, CELL, BURN, FRIDGE, BLAST_AT, BUILD, WARNING, CANISTER, CLOD, FUEL, MAXP, LEFT, sizeFor, EMPTY, DIRT, ROCK, WEAPONS, WIN, MAXHP, L, R, U, D, FIRE, JUMP, ROPE, NEXT, PREV, DIG, sin, cos, angle, create, join, pack, unpack, step, copyInto, hash };
 })();

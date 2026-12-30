@@ -2,15 +2,15 @@
 <script src="sim.js"></script><script src="net.js"></script>
 <script>
 // Hand everyone a special weapon every 5 seconds, the same way in every copy, so the test covers them.
-{ const real = Sim.step; Sim.step = (s, inp, ev) => { if (s.tick % 300 === 20) s.w.forEach((w, i) => { if (!w.dead && !w.fr) { w.sp = (s.tick / 300 + i | 0) % 4 + 1; w.sel = Sim.SLOT; } }); return real(s, inp, ev); }; }
+{ const real = Sim.step; Sim.step = (s, inp, ev) => { if (s.tick % 300 === 20) s.w.forEach((w, i) => { if (!w.dead && !w.fr) { w.sp = (s.tick / 300 + i | 0) % 5 + 1; w.sel = Sim.SLOT; } }); return real(s, inp, ev); }; }
 </script>
 <script>
 // Sessions over a fake laggy, out-of-order network with random buttons. Everyone must
 // match a plain replay of the inputs the host ended up with, even if a guest drops out.
 function match(seed, people, frames, base, jitter, dropAt, bots = 0) {
-  const count = people + bots, skills = Array.from({ length: count }, (_, i) => i < people ? 0 : 1 + i % 3), start = () => Sim.create(seed, count, [], skills);
+  const count = people + bots, skills = Array.from({ length: count }, (_, i) => i < people ? 0 : 1 + i % 3), start = () => Sim.create(seed, count, [], skills, 3);
   let now = 0, gone = -1, desync = false;
-  const wire = [], S = [], keys = Array(count).fill(0), stats = { boom: 0, die: 0, hook: 0, pick: 0, nuke: 0, flame: 0, baa: 0, pile: 0, jet: 0 };
+  const wire = [], S = [], keys = Array(count).fill(0), stats = { boom: 0, die: 0, hook: 0, pick: 0, nuke: 0, flame: 0, baa: 0, pile: 0, raid: 0, bomb: 0, jet: 0 };
   for (let me = 0; me < people; me++) S[me] = new Session(me, count, start(), (to, m) => wire.push({ from: me, to, at: now + base + Math.random() * jitter, m: JSON.stringify(m) }));
   const there = () => S.map((s, i) => i).filter(i => i !== gone);
   for (; now < frames * 3 && there().some(i => S[i].frame < frames); now++) {

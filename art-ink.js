@@ -133,7 +133,8 @@ const InkArt = (() => {
     }
     lg.putImageData(tileImg, tx * TP, ty * TP);
   }
-  function terrain(t, vx, vy, all) {
+  let turn = 0;
+  function terrain(t, vx, vy, all, busy) { // busy: lots is blowing up at once, so spend less of each frame on this
     let changed = 0;
     for (let i = 0; i < t.length; i++) if (t[i] !== seen[i]) {
       seen[i] = t[i];
@@ -149,10 +150,11 @@ const InkArt = (() => {
     // What you can see first, then the rest of the map, a few milliseconds at a time.
     const t0 = performance.now(), x0 = vx >> 4, x1 = (vx + VW) >> 4, y0 = vy >> 4, y1 = (vy + VH) >> 4;
     let left = false;
-    for (const near of [true, false]) for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {
+    for (const near of [true, false]) for (let n = 0; n < th; n++) for (let i = 0; i < tw; i++) {
+      const j = (n + turn) % th; // carry on from the row we got to last time
       if (!paintDirty[j * tw + i]) continue;
       if (near !== (i >= x0 && i <= x1 && j >= y0 && j <= y1)) { left = true; continue; }
-      if (!(all && near) && performance.now() - t0 > (near ? 7 : 4)) { any = true; return; }
+      if (!(all && near) && performance.now() - t0 > (busy ? (near ? 3.5 : 1.5) : near ? 7 : 4)) { any = true; turn = near ? j : 0; return; }
       paintTile(t, i, j);
     }
     any = left && paintDirty.includes(1);
@@ -219,6 +221,7 @@ const InkArt = (() => {
   ];
   const clodShape = (k = 1) => { cel(P(p => { for (const [x, y, q] of [[-1.6, 0.5, 1.7], [-0.3, -0.9, 1.9], [1.5, 0.2, 1.9], [0, 0.9, 1.8]]) { p.moveTo((x + q) * k, y * k); p.arc(x * k, y * k, q * k, 0, 7); } }), [DIRT, DIRT_LO, DIRT_HI], { s: 0.9 * k, h: 0.5 * k, o: 0.5 * k, lines: false }); };
   SPECIAL_GUNS.push(() => { c.save(); c.translate(4.4, 0); clodShape(1.3); c.restore(); });
+  SPECIAL_GUNS.push(() => { stroke(1.2, -2, -0.6, -6.6, 0.7); cel(box(0, -2.8, 7.4, 6, 0.8), ['#7d8a4a', '#4c5630', '#aab674'], { s: 1, h: 0.5 }); fill(oval(5, 0.2, 1.5), INK); fill(oval(2.2, -0.8, 0.8), '#e04a35'); stroke(1.4, 1.6, 3, 1.6, 0.6); }); // a field radio, to call the plane
   function fridgeShape(open) {
     cel(box(-5, -9, 10, 18, 1.2), WHITE, { s: 1.6, h: 0.7, o: 0.65 });
     if (open) { fill(box(-3.7, -7.6, 7.4, 15.2, 0.6), '#3b444a'); return; }
@@ -317,7 +320,7 @@ const InkArt = (() => {
   }
   const burst = (r, k, n, j) => P(p => { for (let i = 0; i < n * 2; i++) { const a = i * Math.PI / n, d = r * (i & 1 ? k : 1 + (R() - 0.5) * j); p.lineTo(Math.cos(a) * d, Math.sin(a) * d); } p.closePath(); });
   let clod, pack, jetFlames, wing;
-  let boxes, sheep, fridges, door, flames, canister, specials, cloud;
+  let boxes, sheep, fridges, shelter, planes, bomb, door, flames, canister, specials, cloud;
   let worms, guns, rocket, grenade, puff, booms, spark, crate, hook, glows;
   const K = 1.12;
   const faces = f => [1, -1].map(face => { lx = -face; const s = f(face); lx = -1; return s; });
@@ -334,6 +337,33 @@ const InkArt = (() => {
     });
   }
   const tall = i => { const o = who[i]; return o.bb ? 5 : o.hat ? (o.hat === 3 ? 7 : 5) : [0, 4, 4, 1, 4][o.hair]; }; // lifts the name above the hat
+  // ---- air raid
+  function planeShape(turn) { // flying right; turn: where the propeller is
+    const OLIVE = ['#7d8a4a', '#4c5630', '#aab674'];
+    cel(poly(-21, -3, -27, -12, -21, -12, -14, -4), OLIVE, { s: 1, h: 0.6, o: 0.7 });
+    cel(P(p => { p.moveTo(-24, -2); p.quadraticCurveTo(-10, -8, 8, -7.4); p.bezierCurveTo(18, -7.4, 21, -3, 21, 0); p.bezierCurveTo(21, 5, 14, 7.4, 4, 7.2); p.quadraticCurveTo(-10, 6.6, -24, 0.6); p.closePath(); }), OLIVE, { s: 2.4, h: 1, o: 0.8 });
+    cel(P(p => { p.moveTo(1, -6.6); p.bezierCurveTo(2, -13, 11, -13, 13, -5.8); p.closePath(); }), ['#a9d3e2', '#6b9fb5', '#e3f5fb'], { s: 1, h: 0.6, o: 0.6, lines: false });
+    cel(oval(6.4, -7.6, 2.3, 2.6), SKIN[0], { s: 0.7, h: 0.4, o: 0.4, lines: false }); fill(box(6.2, -9, 2.6, 1.5, 0.5), INK); // the pilot
+    fill(P(p => { p.moveTo(9.4, 2.6); p.quadraticCurveTo(15, 4.6, 20, 1.4); p.quadraticCurveTo(16, 7.6, 9.4, 2.6); p.closePath(); }), INK); // a toothy grin
+    for (let i = 0; i < 4; i++) fill(poly(11 + i * 2, 3.1 + (i < 2 ? 0.3 : -0.1 - i * 0.2), 12.8 + i * 2, 3.2 - (i > 1 ? i * 0.3 : 0), 12 + i * 2, 4.7 - (i > 2 ? 0.8 : 0)), '#fff');
+    fill(oval(16, -1.6, 1.5, 1.7), '#fff'); fill(oval(16.5, -1.5, 0.7, 0.9), INK);
+    cel(P(p => { p.moveTo(6, 1); p.lineTo(-7, 9); p.lineTo(-13, 9); p.lineTo(-7, 0.4); p.closePath(); }), OLIVE, { s: 1.4, h: 0.8, o: 0.7 });
+    fill(oval(-13.6, -0.6, 2.4), '#f2efe6'); fill(oval(-13.6, -0.6, 1.3), '#c93f2c');
+    cel(oval(22, -0.4, 1.7, 2), RED, { s: 0.5, h: 0.3, o: 0.5, lines: false });
+    const h = [10, 4.5, 7.5][turn]; cel(oval(23.4, -0.4, 1, h), METAL, { s: 0.4, h: 0.3, o: 0.45, lines: false });
+  }
+  function bombShape() { // nose down
+    cel(poly(-2.4, -5.6, 2.4, -5.6, 1, -2.2, -1, -2.2), RED, { s: 0.6, h: 0.3, o: 0.45, lines: false });
+    cel(P(p => { p.moveTo(-1.2, -3); p.bezierCurveTo(-3.4, 0, -2.6, 3.6, 0, 5); p.bezierCurveTo(2.6, 3.6, 3.4, 0, 1.2, -3); p.closePath(); }), ['#4e4a58', '#2b2833', '#85808f'], { s: 1, h: 0.6, o: 0.5, lines: false });
+  }
+  function shelterShape() { // tin arch with sandbags; the ground is y 0
+    const TIN = ['#93a08f', '#5d6a5c', '#c4cfbf'], BAG = ['#c9ab74', '#8b6f42', '#e8d19c'];
+    const arch = P(p => { p.moveTo(-12, 0); p.lineTo(-12, -8); p.bezierCurveTo(-12, -20, 12, -20, 12, -8); p.lineTo(12, 0); p.closePath(); });
+    cel(arch, TIN, { s: 2.6, h: 1.2, o: 0.8, lines: false });
+    c.save(); c.clip(arch); for (let x = -9.6; x < 12; x += 3.2) stroke(x, 0, x * 0.94, -18, 0.55); c.restore();
+    fill(P(p => { p.moveTo(-5.4, 0); p.lineTo(-5.4, -6.6); p.bezierCurveTo(-5.4, -12.4, 5.4, -12.4, 5.4, -6.6); p.lineTo(5.4, 0); p.closePath(); }), '#1d161b');
+    for (const [x, y] of [[-12, -1.8], [-7.6, -1.8], [12, -1.8], [7.6, -1.8], [-10, -4.8], [10, -4.8]]) cel(oval(x, y, 2.9, 1.8), BAG, { s: 0.7, h: 0.4, o: 0.5, lines: false });
+  }
   function sprites() {
     scratch = mk(8, 8); sc = scratch.getContext('2d');
     guns = GUNS.map(d => faces(() => sprite(-7, -6, 13, 6, d, K)));
@@ -341,8 +371,11 @@ const InkArt = (() => {
     boxes = [null, () => { fill(oval(0, 0, 0.8), INK); for (let i = 0; i < 3; i++) { const a = i * 2.094 - 1.571; fill(P(p => { p.moveTo(Math.cos(a - 0.5) * 1.2, Math.sin(a - 0.5) * 1.2); p.arc(0, 0, 3.4, a - 0.5, a + 0.5); p.arc(0, 0, 1.2, a + 0.5, a - 0.5, true); }), INK); } },
       () => { fill(P(p => { p.moveTo(0, -3.6); p.quadraticCurveTo(3.6, 0, 2.2, 2.4); p.quadraticCurveTo(0, 4, -2.2, 2.4); p.quadraticCurveTo(-3.2, 0.4, -1.2, -0.8); p.closePath(); }), '#c9341f'); fill(oval(0.1, 1.7, 1.1, 1.3), '#ffd45c'); },
       () => { c.save(); c.translate(-0.4, 0.2); sheepShape(0.55); c.restore(); },
-      () => clodShape(1.05)].map(icon => icon && sprite(-8, -8, 8, 8, () => { cel(box(-6, -5.4, 12, 11, 0.8), YELLOW, { s: 1.3, h: 0.6, o: 0.6 }); icon(); }));
+      () => clodShape(1.05), () => { c.save(); c.scale(0.72, 0.72); bombShape(); c.restore(); }].map(icon => icon && sprite(-8, -8, 8, 8, () => { cel(box(-6, -5.4, 12, 11, 0.8), YELLOW, { s: 1.3, h: 0.6, o: 0.6 }); icon(); }));
     sheep = faces(() => sprite(-8, -7, 9, 7, () => sheepShape()));
+    shelter = sprite(-17, -20, 17, 3, () => shelterShape());
+    planes = [0, 1, 2].map(t => faces(() => sprite(-30, -14, 27, 12, () => planeShape(t))));
+    bomb = sprite(-4, -7, 4, 6, () => bombShape());
     fridges = [false, true].map(o => sprite(-8, -12, 8, 12, () => fridgeShape(o)));
     door = sprite(-2, -12, 6, 12, () => { cel(box(-1, -9, 4, 18, 0.8), WHITE, { s: 0.9, h: 0.4, o: 0.6 }); });
     clod = sprite(-5, -5, 5, 5, () => clodShape());
@@ -375,6 +408,8 @@ const InkArt = (() => {
     if (v.e === 'chip') scatter(v.x, v.y, 2, 0.8, DUST, 18, 0.9);
     if (!fresh) return;
     if (v.e === 'boom') { blasts.push({ x: v.x, y: v.y, r: v.r, n: 0, i: (Math.random() * 3) | 0, a: Math.random() * 6 }); scatter(v.x, v.y, 16, 2.4, DUST, 55, 1.7); for (let i = 0; i < 5; i++) puffs.push({ x: v.x + (Math.random() - 0.5) * 16, y: v.y + (Math.random() - 0.5) * 12, n: -10 - i * 2, z: 1.5 }); shake = Math.min(6, shake + 4); }
+    if (v.e === 'bomb') { blasts.push({ x: v.x, y: v.y, r: v.r, n: 0, i: v.c % 3, a: v.d }); scatter(v.x, v.y, 7, 2.2, DUST, 45, 1.7); if (v.c % 2) puffs.push({ x: v.x, y: v.y, n: -10, z: 1.5 }); shake = Math.min(5, shake + 1.2); }
+    if (v.e === 'raid') scatter(v.x, v.y, 16, 1.6, ['#c9ab74', '#93a08f', ...DUST], 40, 1.4);
     if (v.e === 'hurt') scatter(v.x, v.y, Math.min(8, 2 + v.n / 5), 1.3, BLOOD, 40, 1);
     if (v.e === 'die') { scatter(v.x, v.y, 34, 2.5, BLOOD, 80, 1.5); }
     if (v.e === 'nuke') { mushrooms.push({ x: v.x, y: v.y, n: 0 }); flash = 1; shake = 14; }
@@ -427,7 +462,7 @@ const InkArt = (() => {
     cx += (tx - cx) * 0.18; cy += (ty - cy) * 0.18;
     const near = v => Math.round(v * S) / S;
     const ox = near(clamp(cx + (Math.random() - 0.5) * shake, maxX)), oy = near(clamp(cy + (Math.random() - 0.5) * shake, maxY));
-    terrain(s.t, ox, oy, snap);
+    terrain(s.t, ox, oy, snap, s.bombs.length > 0 || s.nukes.length > 0);
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (oy + VH > H) { g.fillStyle = '#1a1418'; g.fillRect(0, 0, canvas.width, canvas.height); }
     g.drawImage(land, -ox * S, -oy * S);
@@ -462,6 +497,13 @@ const InkArt = (() => {
         if (open) { stamp(worms[i][0][q.face > 0 ? 0 : 1], q.x + (age < 26 ? (1 - age / 26) * -7 * q.face : 0), q.y + 4.4, 0, Z, q.face); stamp(door, q.x + 4.8, q.y - 2.4, 0, 0.8); }
         return;
       }
+      if (q.sh) { // the shelter goes up from the ground, then only the eyes show
+        const up = Math.min(1, q.sh / Sim.BUILD), y = q.y + 5;
+        if (up < 1) stamp(worms[i][(s.tick >> 2) & 1][q.face > 0 ? 0 : 1], q.x, y, 0, Z, q.face);
+        g.save(); g.beginPath(); g.rect(q.x - 20, y - 21 * up, 40, 21 * up + 4); g.clip(); stamp(shelter, q.x, y); g.restore();
+        if (up === 1 && s.tick % 150 > 8) for (const d of [-1.9, 1.9]) { g.fillStyle = '#fff'; g.beginPath(); g.arc(q.x + d, y - 6.4, 1.45, 0, 7); g.fill(); g.fillStyle = INK; g.beginPath(); g.arc(q.x + d + Math.sin(s.tick * 0.05) * 0.6, y - 6.7, 0.7, 0, 7); g.fill(); }
+        return;
+      }
       const f = q.face > 0 ? 0 : 1, air = !q.ground, pose = air ? 2 : q.walk && (s.tick >> 3) & 1 ? 1 : 0;
       const bx = q.x - q.face * 3.9, by = q.y + (air ? -0.6 : 0.4);
       stamp(pack[f], bx, by, 0, 0.68, q.face);
@@ -486,6 +528,7 @@ const InkArt = (() => {
       else if (p.k === 4) { stamp(grenade, p.x, p.y, p.n * 0.12 * Math.sign(p.vx || 1), 0.8); if (p.n > 70 && p.n % 10 < 5) stamp(spark, p.x, p.y - 2, 0, 0.35); }
       else { const x = p.x - p.vx * 0.7, y = p.y - p.vy * 0.7; line(INK, 1.5, p.x, p.y, x, y); line('#ffd978', 0.7, p.x, p.y, x, y); }
     }
+    for (const b of s.bombs) stamp(bomb, b.x, b.y - 3, 0, 0.8);
     for (const k of s.nukes) { // the wave front
       const ring = (r, w, c) => { if (r <= 0) return; g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(k.x, k.y, r, 0, 7); g.stroke(); };
       ring(k.r - 14, 30, 'rgba(255,155,58,.35)'); ring(k.r - 3, 12, INK); ring(k.r - 3, 9.5, '#e8661f'); ring(k.r - 4, 6, '#ffc23c'); ring(k.r - 5, 2.6, '#fff4c4');
@@ -503,6 +546,8 @@ const InkArt = (() => {
       for (const [k, z] of [[INK, 1.5], ['#fff', 0.7]]) for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) line(k, z, x + u * 1.3, y + v * 1.3, x + u * 2.8, y + v * 2.8);
     });
 
+    for (const r of s.raids) stamp(planes[(s.tick >> 1) % 3][r.dir > 0 ? 0 : 1], r.x, oy + 19 + Math.sin(s.tick * 0.09) * 1.5, 0, 1, r.dir); // always along the top of the picture, so everyone sees it
+
     // HUD
     g.setTransform(S, 0, 0, S, 0, 0);
     if (flash > 0.02) { g.fillStyle = `rgba(255,246,214,${flash * 0.85})`; g.fillRect(0, 0, VW, VH); }
@@ -512,7 +557,7 @@ const InkArt = (() => {
       text(names[i].toUpperCase(), x, 7.5, 6.5, v.gone ? '#8d838a' : NAMES[who[i].c], al);
       text(v.gone ? 'LEFT' : v.kills, x, v.gone ? 16 : 17, v.gone ? 6 : 10.5, v.gone ? '#8d838a' : '#fff', al);
     });
-    text('FIRST TO ' + Sim.WIN, VW / 2, last > 1 ? 28.5 : 7.5, 5.5, '#cbbfb5', 'center');
+    text('FIRST TO ' + s.win, VW / 2, last > 1 ? 28.5 : 7.5, 5.5, '#cbbfb5', 'center');
     if (!touch) {
       const q = Sim.gun(w);
       text('JETPACK', 7, VH - 35.5, 6, '#cbbfb5'); bar(34, VH - 37, 60, 3, w.fuel / Sim.FUEL, '#5fb4d8');

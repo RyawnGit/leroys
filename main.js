@@ -41,18 +41,19 @@ function practice() {
 }
 
 // ---- bots
-const bots = { alone: 2, online: 0, skill: 2 }; // how many in each kind of game
-try { const b = JSON.parse(localStorage.getItem('leroys-bots')) || {}; if ([1, 2, 3].includes(b.alone)) bots.alone = b.alone; if ([1, 2, 3].includes(b.skill)) bots.skill = b.skill; } catch {}
+const bots = { alone: 2, online: 0, skill: 2, win: Sim.WIN }; // how many in each kind of game, how good, and kills to win
+const WINS = [5, 10, 15, 20, 30];
+try { const b = JSON.parse(localStorage.getItem('leroys-bots')) || {}; if ([1, 2, 3].includes(b.alone)) bots.alone = b.alone; if ([1, 2, 3].includes(b.skill)) bots.skill = b.skill; if (WINS.includes(b.win)) bots.win = b.win; } catch {}
 function showBots() { for (const b of document.querySelectorAll('[data-bots]')) b.setAttribute('aria-pressed', bots[b.dataset.bots] === +b.dataset.n); }
 for (const b of document.querySelectorAll('[data-bots]')) b.onclick = () => {
   bots[b.dataset.bots] = +b.dataset.n; showBots();
-  try { localStorage.setItem('leroys-bots', JSON.stringify({ alone: bots.alone, skill: bots.skill })); } catch {}
+  try { localStorage.setItem('leroys-bots', JSON.stringify({ alone: bots.alone, skill: bots.skill, win: bots.win })); } catch {}
   if (lobby && !game) updateLobby();
 };
 function againstBots() {
   Sound.unlock(); goFullscreen(); $('invite').hidden = true;
   const crew = Kit.crew().slice(0, bots.alone), all = [Kit.mine, ...crew.map(b => b.kit)];
-  begin({ mode: 'bots', me: 0, names: [myName('PLAYER 1'), ...crew.map(b => b.name)], looks: Kit.looks(all), state: Sim.create(seed(), all.length, all.map(k => k.guns), [0, ...crew.map(() => bots.skill)]) });
+  begin({ mode: 'bots', me: 0, names: [myName('PLAYER 1'), ...crew.map(b => b.name)], looks: Kit.looks(all), state: Sim.create(seed(), all.length, all.map(k => k.guns), [0, ...crew.map(() => bots.skill)], bots.win) });
 }
 
 // ---- hosting
@@ -69,7 +70,7 @@ function updateLobby() {
   listPlayers(list, cols);
   $('start').disabled = list.length < 2;
   $('start').textContent = list.length < 2 ? 'Waiting for players' : crew().length ? `Start with ${lobby.guests.length + 1} player${lobby.guests.length ? 's' : ''} and ${crew().length} bot${crew().length > 1 ? 's' : ''}` : `Start with ${list.length} players`;
-  for (const g of lobby.guests) Link.send(g.conn, { t: 'lobby', names: list, cols });
+  for (const g of lobby.guests) Link.send(g.conn, { t: 'lobby', names: list, cols, win: bots.win });
 }
 // Freezes the game while everyone gets an exact copy of it, then the 3, 2, 1 starts.
 const CHUNK = 7000;
@@ -85,7 +86,7 @@ function share(state, list, looks, why) {
 function startMatch() {
   lobby.guests.forEach((g, i) => { g.player = i + 1; });
   const all = kits();
-  share(Sim.create(seed(), all.length, all.map(k => k.guns), all.map((_, i) => i > lobby.guests.length ? bots.skill : 0)), names(), Kit.looks(kits()), 'GETTING EVERYONE READY');
+  share(Sim.create(seed(), all.length, all.map(k => k.guns), all.map((_, i) => i > lobby.guests.length ? bots.skill : 0), bots.win), names(), Kit.looks(kits()), 'GETTING EVERYONE READY');
 }
 function addToMatch(g) {
   const w = game.state.w, free = [1, 2, 3].filter(p => !lobby.guests.some(o => o !== g && o.player === p));
@@ -157,7 +158,7 @@ const joining = {
   message(conn, m) {
     hostHeard = performance.now(); conn.in = true;
     if (m.t === 'no') menu(String(m.why).slice(0, 120), true);
-    else if (m.t === 'lobby' && !game && Array.isArray(m.names)) { listPlayers(m.names.slice(0, Sim.MAXP).map(n => cleanName(n, 'PLAYER')), Array.isArray(m.cols) ? m.cols : []); show('joined'); }
+    else if (m.t === 'lobby' && !game && Array.isArray(m.names)) { listPlayers(m.names.slice(0, Sim.MAXP).map(n => cleanName(n, 'PLAYER')), Array.isArray(m.cols) ? m.cols : []); $('joinedWin').textContent = m.win > 0 ? `First to ${m.win | 0} kills. ` : ''; show('joined'); }
     else if (m.t === 'game') {
       if (!(m.of > 0 && m.of <= 300 && m.n >= 0 && m.n < m.of) || !Array.isArray(m.names)) return;
       if (parcel && m.no < parcel.no) return;

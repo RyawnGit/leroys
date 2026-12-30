@@ -68,14 +68,14 @@ const View = (() => {
   function draw(s, me, names, note, snap, frozen) {
     const touch = document.body.classList.contains('touch');
     if (touch && !landscape()) return; // covered by the "turn your phone" message
-    const big = frozen ? '' : s.count ? String(Math.ceil(s.count / 60)) : performance.now() - goAt < 700 ? 'GO!' : '';
+    const big = frozen ? '' : s.count ? String(Math.ceil(s.count / 60)) : performance.now() - goAt < 700 ? 'GO!' : s.raids.some(r => r.n < Sim.WARNING && r.n % 24 < 16) ? 'AIR RAID!' : '';
     art.draw(s, me, names, note, snap || fresh, touch, big); fresh = false;
     if (touch) panels(s, me);
   }
   const heard = new Map();
   function events(list, tick, me) {
     for (const v of list) {
-      const key = v.e + v.o, last = heard.get(key);
+      const key = v.e + v.o + (v.e === 'bomb' ? ':' + v.c + ':' + v.d : ''), last = heard.get(key);
       const gap = v.e === 'laser' ? 1 : v.e === 'shot' ? 4 : v.e === 'hurt' || v.e === 'chip' ? 3 : 8;
       // After a rewind the same event can come round again a few ticks off.
       const isNew = last === undefined || Math.abs(tick - last) >= gap;

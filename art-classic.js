@@ -129,6 +129,8 @@ const ClassicArt = (() => {
     if (v.e === 'chip') burst(v.x, v.y, 3, 0.8, DUST, 18);
     if (!fresh) return;
     if (v.e === 'boom') { burst(v.x, v.y, 40, 2.4, FIRE, 32); burst(v.x, v.y, 20, 2, DUST, 50); shake = Math.min(6, shake + 4); }
+    if (v.e === 'bomb') { burst(v.x, v.y, 16, 2.3, FIRE, 28); burst(v.x, v.y, 6, 2, DUST, 40); shake = Math.min(5, shake + 1.2); }
+    if (v.e === 'raid') burst(v.x, v.y, 20, 1.6, ['#c9ab74', '#93a08f', '#7a4e2e'], 35);
     if (v.e === 'hurt') burst(v.x, v.y, Math.min(14, 3 + v.n / 4), 1.3, BLOOD, 45);
     if (v.e === 'die') burst(v.x, v.y, 70, 2.6, BLOOD, 80);
     if (v.e === 'nuke') { burst(v.x, v.y, 120, 5, FIRE, 90); shake = 12; }
@@ -184,6 +186,7 @@ const ClassicArt = (() => {
       px(b.x - 5, b.y - 5, 11, 10, '#6b4a12'); px(b.x - 4, b.y - 4, 9, 8, '#e0a92e');
       if (b.k === 1) { px(b.x - 1, b.y - 3, 3, 2, '#15101a'); px(b.x - 3, b.y + 1, 2, 2, '#15101a'); px(b.x + 2, b.y + 1, 2, 2, '#15101a'); px(b.x, b.y, 1, 1, '#15101a'); }
       else if (b.k === 2) { px(b.x, b.y - 3, 1, 2, '#d9462b'); px(b.x - 1, b.y - 1, 3, 4, '#d9462b'); px(b.x, b.y + 1, 1, 2, '#ffe07a'); }
+      else if (b.k === 5) { px(b.x - 1, b.y - 3, 3, 1, '#d9462b'); px(b.x, b.y - 2, 1, 1, '#15101a'); px(b.x - 1, b.y - 1, 3, 3, '#15101a'); px(b.x, b.y + 2, 1, 1, '#15101a'); }
       else if (b.k === 4) { px(b.x - 2, b.y - 2, 5, 5, '#5a3820'); px(b.x - 3, b.y - 1, 7, 3, '#5a3820'); px(b.x - 1, b.y - 2, 2, 2, '#9a6a40'); }
       else { px(b.x - 3, b.y - 2, 5, 3, '#fff'); px(b.x + 2, b.y - 2, 2, 2, '#222'); px(b.x - 2, b.y + 1, 1, 2, '#222'); px(b.x + 1, b.y + 1, 1, 2, '#222'); }
     }
@@ -210,6 +213,14 @@ const ClassicArt = (() => {
         else if (flat) { px(q.x - 2, q.y - 4, 1, 9, '#9aa3a6'); px(q.x, q.y - 3, 4, 1, '#6d7577'); } else { px(q.x - 4, q.y - 4, 9, 1, '#9aa3a6'); px(q.x + 2, q.y - 2, 1, 4, '#6d7577'); }
         return;
       }
+      if (q.sh) { // tin arch and sandbags, built from the ground up
+        const X = Math.round(q.x), Y = Math.round(q.y) + 5, up = Math.min(1, q.sh / Sim.BUILD), top = Math.round(17 * up);
+        if (up < 1) g.drawImage(sprites[i][(s.tick >> 2) & 1][q.face > 0 ? 0 : 1], X - 4 - OX, Y - 10 - OY);
+        for (let r = 0; r < top; r++) { const half = r < 9 ? 11 : [11, 10, 10, 9, 8, 7, 5, 3][r - 9]; px(X - half - 1, Y - 1 - r, half * 2 + 3, 1, '#15101a'); px(X - half, Y - 1 - r, half * 2 + 1, 1, r === top - 1 ? '#c4cfbf' : '#93a08f'); for (let u = -9; u <= 9; u += 3) if (Math.abs(u) < half) px(X + u, Y - 1 - r, 1, 1, '#5d6a5c'); if (r < 10) px(X - 4, Y - 1 - r, 9, 1, '#15101a'); }
+        for (const [u, v] of [[-13, 3], [-8, 3], [5, 3], [10, 3], [-11, 6], [8, 6]]) if (v <= top) { px(X + u - 1, Y - v, 5, 3, '#8b6f42'); px(X + u, Y - v, 4, 2, '#d9bd86'); }
+        if (up === 1 && s.tick % 150 > 8) for (const u of [-3, 1]) { px(X + u, Y - 7, 3, 3, '#fff'); px(X + u + (Math.sin(s.tick * 0.05) > 0 ? 2 : 0), Y - 6, 1, 1, '#111'); }
+        return;
+      }
       const x = Math.round(q.x), y = Math.round(q.y), a = Sim.angle(q), c = Sim.cos(a), n = Sim.sin(a);
       if (q.rope) { line(x, y, q.rx, q.ry, '#c8b68a'); g.fillStyle = '#fff'; g.fillRect(Math.round(q.rx) - 1, Math.round(q.ry) - 1, 3, 3); }
       const bx = x - (q.face > 0 ? 5 : -3);
@@ -232,8 +243,18 @@ const ClassicArt = (() => {
       else if (p.k === 4) { g.fillStyle = p.n > 70 && p.n % 10 < 5 ? '#ff5a4a' : '#5f8f4a'; g.fillRect(x - 1, y - 1, 3, 3); }
       else line(x, y, x - p.vx * 0.6, y - p.vy * 0.6, '#ffe9a0');
     }
+    for (const b of s.bombs) { px(b.x - 2, b.y - 7, 5, 2, '#d9462b'); px(b.x - 1, b.y - 5, 3, 1, '#2b2833'); px(b.x - 2, b.y - 4, 5, 4, '#4e4a58'); px(b.x - 1, b.y, 3, 1, '#4e4a58'); px(b.x - 1, b.y - 4, 1, 3, '#85808f'); }
     for (const k of s.nukes) for (const [r, w, c] of [[k.r - 14, 28, 'rgba(255,138,43,.35)'], [k.r - 3, 8, '#ff8a2b'], [k.r - 4, 4, '#ffe9a0']]) if (r > 0) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(k.x, k.y, r, 0, 7); g.stroke(); }
     for (const b of bits) { g.fillStyle = b.c; g.fillRect(b.x | 0, b.y | 0, 1, 1); }
+    for (const r of s.raids) { // along the top of the picture, so everyone sees it
+      const X = Math.round(r.x), Y = oy + 19, p = (u, v, w, h, k) => px(X + (r.dir > 0 ? u : -u - w), Y + v, w, h, k);
+      p(-23, -9, 6, 8, '#15101a'); p(-24, -5, 44, 10, '#15101a'); p(-14, -7, 32, 14, '#15101a'); p(1, -12, 12, 6, '#15101a');
+      p(-22, -8, 4, 7, '#4c5630'); p(-23, -4, 42, 7, '#7d8a4a'); p(-13, -6, 30, 12, '#7d8a4a'); p(-13, 3, 30, 3, '#4c5630'); p(-12, -6, 28, 1, '#aab674');
+      p(2, -11, 10, 5, '#a9d3e2'); p(5, -10, 4, 4, '#8fd14f'); p(7, -9, 2, 1, '#111');
+      p(-17, -2, 4, 4, '#f2efe6'); p(-16, -1, 2, 2, '#d9462b'); p(-8, 1, 12, 3, '#aab674'); p(-11, 4, 12, 3, '#4c5630');
+      p(12, -4, 3, 3, '#fff'); p(14, -3, 1, 1, '#111'); p(9, 1, 9, 3, '#15101a'); for (let u = 9; u < 18; u += 2) p(u, 1, 1, 1, '#fff');
+      p(19, -2, 3, 4, '#d9462b'); const h = [18, 6, 12][(s.tick >> 1) % 3]; p(22, -h / 2, 1, h, '#d5d9e2');
+    }
     g.setTransform(1, 0, 0, 1, 0, 0);
 
     // HUD
@@ -241,7 +262,7 @@ const ClassicArt = (() => {
       const f = i / (s.w.length - 1), x = 6 + f * (VW - 12), c = v.gone ? '#7a7280' : team(i).l;
       text(names[i], x, 5, c, 1, f); text(v.gone ? 'LEFT' : v.kills, x, v.gone ? 13 : 12, v.gone ? c : '#fff', v.gone ? 1 : 2, f);
     });
-    text('FIRST TO ' + Sim.WIN, VW / 2, s.w.length > 2 ? 26 : 5, '#a89fb0', 1, 0.5);
+    text('FIRST TO ' + s.win, VW / 2, s.w.length > 2 ? 26 : 5, '#a89fb0', 1, 0.5);
     if (!touch) {
     const hy = VH - 29;
     text('JETPACK', 6, hy - 9, '#cfc7d6'); bar(34, hy - 8, 60, w.fuel / Sim.FUEL, '#5fb4d8');
