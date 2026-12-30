@@ -26,7 +26,22 @@ const Touch = (() => {
   stick.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); });
   const end = e => { if (e.pointerId === id) { id = null; pull = null; knob.style.transform = ''; } };
   stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end); stick.addEventListener('lostpointercapture', end);
-  pad.addEventListener('contextmenu', e => e.preventDefault());
+  // Phones zoom in on a double tap, a pinch (two thumbs count) or a long press, which cuts off one side of the game. Not while playing.
+  const playing = () => document.body.classList.contains('playing') && document.getElementById('pause').hidden;
+  for (const n of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(n, e => { if (playing() && e.cancelable && !e.target.closest('#pauseBtn')) e.preventDefault(); }, { passive: false });
+  for (const n of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(n, e => { if (playing() && on) e.preventDefault(); }, { passive: false });
+  // If it is zoomed all the same, or was before the match began, put it back. Menus can still be zoomed.
+  const view = document.querySelector('meta[name=viewport]'), normal = view.content;
+  let tried = 0;
+  function unzoom() {
+    const lock = on && playing(), want = lock ? normal + ', maximum-scale=1, user-scalable=no' : normal;
+    if (view.content !== want) view.content = want;
+    if (lock && window.visualViewport && visualViewport.scale > 1.01 && performance.now() - tried > 1000) {
+      tried = performance.now(); view.content = normal + ', maximum-scale=1.001'; setTimeout(() => { view.content = want; scrollTo(0, 0); View.fit(); }, 50); }
+  }
+  new MutationObserver(unzoom).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(unzoom).observe(document.getElementById('pause'), { attributes: true, attributeFilter: ['hidden'] });
+  if (window.visualViewport) visualViewport.addEventListener('resize', unzoom);
   function clear() { held = tap = 0; pull = null; id = null; knob.style.transform = ''; }
 
   // The stick points where to aim; pushing it well to one side also walks.

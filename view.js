@@ -1,11 +1,11 @@
-// Picks the look (inked or classic), sizes the picture, and runs the phone side panels.
+// Picks the look (blocks, zoomer or classic), sizes the picture, and runs the phone side panels.
 'use strict';
 const View = (() => {
-  const LOOKS = { ink: InkArt, classic: ClassicArt };
+  const LOOKS = { blocks: BlocksArt, ink: InkArt, classic: ClassicArt };
   const canvas = document.getElementById('game'), $ = id => document.getElementById(id);
   const mini = document.createElement('canvas'), mg = mini.getContext('2d');
   let look = 'ink', art = InkArt, fresh = true, img, seen, colors, shown = {}, who = null;
-  try { if (localStorage.getItem('leroys-look') === 'classic') look = 'classic'; } catch {}
+  try { const l = localStorage.getItem('leroys-look'); if (l in LOOKS) look = l; } catch {}
 
   function setLook(name) {
     look = name; art = LOOKS[name]; art.start(); if (who) art.dress(who); fresh = true; seen = null; shown = {};
@@ -80,9 +80,9 @@ const View = (() => {
       // After a rewind the same event can come round again a few ticks off.
       const isNew = last === undefined || Math.abs(tick - last) >= gap;
       if (v.e === 'go' && isNew) goAt = performance.now();
-      art.effect(v, isNew);
+      art.effect(v, isNew); if (isNew) Gore.event(v, who && who[v.o] ? who[v.o].c : 0);
       if (isNew) { heard.set(key, tick); Sound.play(v, v.o === me); }
     }
   }
-  return { dress, portrait: (o, gun) => art.portrait(o, gun), start: () => setLook(look), choose, fit, minimap, draw, events, particles: s => art.particles(s), landscape, get pixel() { return !!art.pixel; }, get colors() { return art.colors; } };
+  return { dress, portrait: (o, gun) => art.portrait(o, gun), start: () => setLook(look), choose, fit, minimap, draw, events, particles: s => { Gore.step(s); art.particles(s); }, landscape, get pixel() { return !!art.pixel; }, get colors() { return art.colors; } };
 })();

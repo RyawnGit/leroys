@@ -77,17 +77,20 @@ const ClassicArt = (() => {
   const SECRET = ['....www....', '.....R.....', '....RRR....', '...mmmmm...', '.WWmmmmmWW.', '.WKmmmmmKW.', '.WWmooomWW.', '..mmoommm..', 'mm.ddddd.mm'];
   const LEGS = [['m..m...m..m', '...m...m...', '...mm..mm..'], ['m...m.m...m', '....m.m....', '....mm.mm..']];
   const OX = 3, OY = 7; // room round the worm for hats and scarves
+  const FIXED = { W: '#ffffff', K: '#111111', w: '#cfe0e6', R: '#c93f2c', o: '#ee8a22' };
+  const full = k => k.length === 4 ? '#' + [...k.slice(1)].map(v => v + v).join('') : k;
+  function shape(o, pose) { // a player as [x, y, width, height, colour, part], in drawing order. Blocks uses it too.
+    const out = [];
+    (o.bb ? [...SECRET, ...LEGS[pose]] : [...BODY, ...TAIL[pose]]).forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') out.push([o.bb ? x - 1 : x, o.bb ? y - 2 : y, 1, 1, ch, 'body']); }));
+    if (o.bb) return out;
+    for (const [part, list] of [['scarf', SCARVES[o.scarf]], ['shades', SHADES[o.shades]], ['hair', HAIR[o.hair].filter(a => !o.hat || a[1] > 0)], ['hat', HATS[o.hat]]]) for (const a of list) out.push([...a.slice(0, 4), full(a[4]), part]);
+    return out;
+  }
   function sprite(o, pose, face) {
     const s = document.createElement('canvas'); s.width = 15; s.height = 17;
     const q = s.getContext('2d'), c = o.bb && !o.c ? { m: '#cfe02c', d: '#93a51c' } : TEAM[o.c];
     const put = (x, y, w, h, k) => { q.fillStyle = k; q.fillRect(OX + (face > 0 ? x : 9 - x - w), OY + y, w, h); };
-    const fixed = { W: '#fff', K: '#111', w: '#cfe0e6', R: '#c93f2c', o: '#ee8a22' };
-    (o.bb ? [...SECRET, ...LEGS[pose]] : [...BODY, ...TAIL[pose]]).forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') put(o.bb ? x - 1 : x, o.bb ? y - 2 : y, 1, 1, fixed[ch] || c[ch]); }));
-    if (o.bb) return s;
-    for (const a of SCARVES[o.scarf]) put(...a);
-    for (const a of SHADES[o.shades]) put(...a);
-    for (const a of HAIR[o.hair]) if (!o.hat || a[1] > 0) put(...a);
-    for (const a of HATS[o.hat]) put(...a);
+    for (const [x, y, w, h, k, part] of shape(o, pose)) put(x, y, w, h, part === 'body' ? FIXED[k] || c[k] : k);
     return s;
   }
   let who, sprites;
@@ -124,15 +127,13 @@ const ClassicArt = (() => {
       bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.25, n: life * (0.5 + Math.random() * 0.5), c: colors[(Math.random() * colors.length) | 0] });
     }
   }
-  const FIRE = ['#fff3b0', '#ffc94a', '#ff8a2b', '#d9462b', '#5a4a4a'], BLOOD = ['#d8303a', '#a31f2c', '#ef5a5a'], DUST = ['#7a4e2e', '#b27e4e', '#523220'];
+  const FIRE = ['#fff3b0', '#ffc94a', '#ff8a2b', '#d9462b', '#5a4a4a'], DUST = ['#7a4e2e', '#b27e4e', '#523220'];
   function effect(v, fresh) {
     if (v.e === 'chip') burst(v.x, v.y, 3, 0.8, DUST, 18);
     if (!fresh) return;
     if (v.e === 'boom') { burst(v.x, v.y, 40, 2.4, FIRE, 32); burst(v.x, v.y, 20, 2, DUST, 50); shake = Math.min(6, shake + 4); }
     if (v.e === 'bomb') { burst(v.x, v.y, 16, 2.3, FIRE, 28); burst(v.x, v.y, 6, 2, DUST, 40); shake = Math.min(5, shake + 1.2); }
     if (v.e === 'raid') burst(v.x, v.y, 20, 1.6, ['#c9ab74', '#93a08f', '#7a4e2e'], 35);
-    if (v.e === 'hurt') burst(v.x, v.y, Math.min(14, 3 + v.n / 4), 1.3, BLOOD, 45);
-    if (v.e === 'die') burst(v.x, v.y, 70, 2.6, BLOOD, 80);
     if (v.e === 'nuke') { burst(v.x, v.y, 120, 5, FIRE, 90); shake = 12; }
     if (v.e === 'pick') burst(v.x, v.y, 14, 1.2, ['#ffd23f', '#fff'], 30);
     if (v.e === 'pile') burst(v.x, v.y, 40, 2.2, ['#7a4e2e', '#b27e4e', '#523220'], 40);
@@ -174,7 +175,7 @@ const ClassicArt = (() => {
     const ox = Math.max(0, Math.min(W - VW, Math.round(cx + (Math.random() - 0.5) * shake))), oy = Math.max(0, Math.min(H - VH + under, Math.round(cy + (Math.random() - 0.5) * shake)));
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#141017'; g.fillRect(0, 0, VW, VH);
-    g.drawImage(land, -ox, -oy);
+    g.drawImage(land, -ox, -oy); g.drawImage(Gore.canvas, -ox, -oy);
     g.translate(-ox, -oy);
 
     if (s.crate) {
@@ -182,6 +183,11 @@ const ClassicArt = (() => {
       g.fillStyle = '#e9e4da'; g.fillRect(x - 4, y - 4, 9, 8); g.fillStyle = '#d8303a'; g.fillRect(x - 1, y - 3, 3, 6); g.fillRect(x - 3, y - 1, 7, 2);
     }
     const px = (x, y, w, h, k) => { g.fillStyle = k; g.fillRect(Math.round(x), Math.round(y), w, h); };
+    for (const p of Gore.parts) { // body parts, in quarter turns so the pixels stay square
+      const c = TEAM[p.c], q = Math.round(p.a / 1.5708) & 3, X = Math.round(p.x), Y = Math.round(p.y);
+      for (const [x, y, w, h, k] of Gore.PARTS[p.k]) { const u = p.f > 0 ? x : -x - w, [a, b, m, n] = q === 0 ? [u, y, w, h] : q === 1 ? [-y - h, u, h, w] : q === 2 ? [-u - w, -y - h, w, h] : [y, -u - w, h, w]; px(X + a, Y + b, m, n, k === 'R' ? Gore.RED : k === 'P' ? Gore.PINK : k === 'K' ? '#111' : c[k]); }
+    }
+    for (const d of Gore.drops) px(d.x, d.y, d.big ? 2 : 1, 1, '#d8303a');
     for (const b of s.boxes) {
       px(b.x - 5, b.y - 5, 11, 10, '#6b4a12'); px(b.x - 4, b.y - 4, 9, 8, '#e0a92e');
       if (b.k === 1) { px(b.x - 1, b.y - 3, 3, 2, '#15101a'); px(b.x - 3, b.y + 1, 2, 2, '#15101a'); px(b.x + 2, b.y + 1, 2, 2, '#15101a'); px(b.x, b.y, 1, 1, '#15101a'); }
@@ -287,5 +293,5 @@ const ClassicArt = (() => {
     if (note) text(note, VW / 2, 60, '#ffd76a', 1, 0.5);
   }
   function start() { canvas.width = VW; canvas.height = VH; canvas.style.imageRendering = 'pixelated'; g.imageSmoothingEnabled = false; }
-  return { dress, portrait, start, draw, effect, particles, pixel: true, colors: TEAM.map(c => c.m), names: TEAM.map(c => c.l), dirt: '#81542e', rock: '#707684', air: '#241b25' };
+  return { shape, FIXED, dress, portrait, start, draw, effect, particles, pixel: true, colors: TEAM.map(c => c.m), names: TEAM.map(c => c.l), dirt: '#81542e', rock: '#707684', air: '#241b25' };
 })();

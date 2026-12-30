@@ -398,20 +398,34 @@ const InkArt = (() => {
     glows = ['255,122,40', '255,58,36'].map(k => sprite(-16, -16, 16, 16, () => { const q = c.createRadialGradient(0, 0, 0, 0, 0, 16); q.addColorStop(0, `rgba(${k},.55)`); q.addColorStop(1, `rgba(${k},0)`); c.fillStyle = q; c.fillRect(-16, -16, 32, 32); }));
   }
 
+  // ---- body parts, made the first time each is needed
+  const limbs = new Map(), MEAT = ['#b8242a', '#7a141c', '#e0474a'], thin = { s: 0.6, h: 0.3, o: 0.4, lines: false };
+  function limb(k, col) {
+    const key = k * 10 + col; let q = limbs.get(key); if (q) return q;
+    const skin = SKIN[col];
+    q = sprite(-5, -5, 5, 5, [
+      () => { cel(oval(-0.4, 1.4, 2, 1.1), MEAT, thin); cel(oval(0, -0.6, 2.5, 2.3), skin, { s: 0.8, h: 0.5, o: 0.45, lines: false }); fill(oval(1.2, -0.9, 0.45, 0.65), INK); },
+      () => { cel(oval(0, 0.3, 3.2, 1.3), MEAT, thin); cel(box(-2, -1.3, 4, 3, 1), skin, thin); },
+      () => { cel(oval(-1.2, 0.6, 1.3, 1.2), MEAT, thin); cel(oval(0.6, 0.4, 1.9, 1.5), skin, thin); },
+      () => { cel(oval(1.4, 0.8, 1, 1.2), MEAT, thin); cel(poly(-3.4, 1.9, -0.8, -0.5, 1.3, -0.4, 1.3, 2), skin, thin); },
+      () => cel(oval(0, 0.7, 1.4, 1.2), MEAT, thin),
+      () => cel(box(-2.4, 0.7, 4.8, 1.3, 0.6), ['#d4626a', '#a03a44', '#f0949a'], thin),
+    ][k]);
+    limbs.set(key, q); return q;
+  }
+
   // ---- effects
   let bits = [], puffs = [], blasts = [], mushrooms = [], flash = 0, shake = 0;
   function scatter(x, y, n, speed, colors, life, size) {
     for (let i = 0; i < n && bits.length < 350; i++) { const a = Math.random() * 6.283, v = Math.random() * speed; bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.3, n: life * (0.5 + Math.random() * 0.5), z: size * (0.6 + Math.random() * 0.8), c: colors[(Math.random() * colors.length) | 0] }); }
   }
-  const DUST = [DIRT, DIRT_LO, DIRT_HI], BLOOD = ['#b8242a', '#8a1a22', '#e0474a'];
+  const DUST = [DIRT, DIRT_LO, DIRT_HI];
   function effect(v, fresh) {
     if (v.e === 'chip') scatter(v.x, v.y, 2, 0.8, DUST, 18, 0.9);
     if (!fresh) return;
     if (v.e === 'boom') { blasts.push({ x: v.x, y: v.y, r: v.r, n: 0, i: (Math.random() * 3) | 0, a: Math.random() * 6 }); scatter(v.x, v.y, 16, 2.4, DUST, 55, 1.7); for (let i = 0; i < 5; i++) puffs.push({ x: v.x + (Math.random() - 0.5) * 16, y: v.y + (Math.random() - 0.5) * 12, n: -10 - i * 2, z: 1.5 }); shake = Math.min(6, shake + 4); }
     if (v.e === 'bomb') { blasts.push({ x: v.x, y: v.y, r: v.r, n: 0, i: v.c % 3, a: v.d }); scatter(v.x, v.y, 7, 2.2, DUST, 45, 1.7); if (v.c % 2) puffs.push({ x: v.x, y: v.y, n: -10, z: 1.5 }); shake = Math.min(5, shake + 1.2); }
     if (v.e === 'raid') scatter(v.x, v.y, 16, 1.6, ['#c9ab74', '#93a08f', ...DUST], 40, 1.4);
-    if (v.e === 'hurt') scatter(v.x, v.y, Math.min(8, 2 + v.n / 5), 1.3, BLOOD, 40, 1);
-    if (v.e === 'die') { scatter(v.x, v.y, 34, 2.5, BLOOD, 80, 1.5); }
     if (v.e === 'nuke') { mushrooms.push({ x: v.x, y: v.y, n: 0 }); flash = 1; shake = 14; }
     if (v.e === 'pile') scatter(v.x, v.y, 26, 2, DUST, 45, 1.8);
     if (v.e === 'flame') shake = Math.min(6, shake + 2);
@@ -467,6 +481,9 @@ const InkArt = (() => {
     if (oy + VH > H) { g.fillStyle = '#1a1418'; g.fillRect(0, 0, canvas.width, canvas.height); }
     g.drawImage(land, -ox * S, -oy * S);
     g.setTransform(S, 0, 0, S, -ox * S, -oy * S);
+    if (Gore.canvas.width === W) g.drawImage(Gore.canvas, ox, oy, VW, Math.min(VH, H - oy), ox, oy, VW, Math.min(VH, H - oy));
+    for (const p of Gore.parts) if (p.x > ox - 6 && p.x < ox + VW + 6 && p.y > oy - 6 && p.y < oy + VH + 6) stamp(limb(p.k, p.c), p.x, p.y, p.a, 0.9);
+    for (const d of Gore.drops) { const z = d.big ? 1.7 : 1.1; g.fillStyle = INK; g.fillRect(d.x - z / 2 - 0.4, d.y - z / 2 - 0.4, z + 0.8, z + 0.8); g.fillStyle = '#c9242c'; g.fillRect(d.x - z / 2, d.y - z / 2, z, z); }
 
     for (const m of mushrooms) { g.globalAlpha = Math.min(1, (150 - m.n) / 50); stamp(cloud, m.x, m.y - m.n * 0.12, 0, Math.min(1.7, 0.3 + m.n / 26)); g.globalAlpha = 1; }
     if (s.crate) stamp(crate, s.cx, s.cy);
