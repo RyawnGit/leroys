@@ -21,6 +21,7 @@ const Pad = (() => {
     if (Math.abs(x) > 0.35) b |= x < 0 ? Sim.L : Sim.R;
     if ((b & Sim.ROPE) && w.rope > 1 && Math.abs(y) > 0.4) b |= y < 0 ? Sim.U : Sim.D; // reel in and out
     if (p.axes.length > 3 && Math.hypot(p.axes[2], p.axes[3]) > 0.35) { last = Sim.point(p.axes[2], p.axes[3], w.face, last); b |= last; } else last = null;
+    if (y > 0.5 && !(b & Sim.ROPE)) { if (!(b >> Sim.AIMBIT & 255)) b |= Sim.hold(w, b & Sim.R || (!(b & Sim.L) && w.face > 0)); b |= Sim.D; } // only for the secret move: this stick doesn't aim
     return b;
   }
 

@@ -46,6 +46,22 @@ const Sound = (() => {
   function play(v, mine) {
     if (!ac || muted) return;
     const k = mine ? 1 : 0.6;
+    if (v.e === 'shot' && v.k >= 9 && v.k <= 12) { if (v.k === 9) tone('sine', 0.3 * k, 0.22, 300, 1100); if (v.k === 10) hiss(0.6 * k, 0.35, 2600, 500); if (v.k === 11) { hiss(0.7 * k, 0.5, 3500, 300); tone('sawtooth', 0.2 * k, 0.45, 520, 110); } if (v.k === 12) { hiss(0.4 * k, 0.2, 7000, 1500); tone('square', 0.1 * k, 0.12, 900, 500); } return; }
+    if (v.e === 'gate') tone('sine', 0.3 * k, 0.3, 220, 660);
+    if (v.e === 'warp') tone('sine', 0.3 * k, 0.2, 900, 240);
+    if (v.e === 'slam') { hiss(1.2, 0.5, 1600, 80); tone('sine', 0.8, 0.4, 150, 40); }
+    if (v.e === 'zap') { tone('sawtooth', 0.25, 0.25, 1700, 90); hiss(0.6, 0.2, 9000, 2500); }
+    if (v.e === 'call') tone('triangle', 0.2 * k, 0.4, 300, 900);
+    if (v.e === 'smack') { hiss(0.9, 0.15, 3000, 200); tone('square', 0.2, 0.12, 240, 70); }
+    if (v.e === 'fizz' || v.e === 'clash') hiss(v.e === 'clash' ? 1.2 : 0.5, 0.35, 4500, 300);
+    if (v.e === 'ice' || v.e === 'freeze') [1320, 1760, 2350].forEach((n, j) => setTimeout(() => tone('triangle', 0.12, 0.25, n, n * 0.8), j * 45));
+    if (v.e === 'burnt') hiss(0.5 * k, 0.4, 2400, 500);
+    if (v.e === 'web') { hiss(0.45 * k, 0.12, 2200, 300); tone('sine', 0.2 * k, 0.12, 260, 90); }
+    if (v.e === 'snap') { hiss(0.9, 0.06, 9000, 3000); [262, 330, 392, 523, 659, 784].forEach((n, j) => setTimeout(() => tone('triangle', 0.16, 0.5, n, n), 80 + j * 55)); }
+    if (v.e === 'toast') { tone('square', 0.12, 0.1, 1500, 1900); if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance('Crispy!'); u.pitch = 2; u.rate = 0.85; u.volume = 1; u.lang = 'en-GB'; speechSynthesis.cancel(); speechSynthesis.speak(u); } }
+    if (v.e === 'charge') tone('sawtooth', 0.1 * k, 0.45, 80 + 240 * v.n, 120 + 300 * v.n);
+    if (v.e === 'full') tone('sine', 0.22 * k, 0.3, 880, 1320);
+    if (v.e === 'kame') { hiss((0.35 + 0.5 * v.n) * k, 0.75, 5000, 300); tone('sawtooth', (0.14 + 0.2 * v.n) * k, 0.7, 420 - 200 * v.n, 60); }
     if (v.e === 'laser') tone('sawtooth', 0.16 * k, 0.05, 1150, 800);
     if (v.e === 'shot') { if (v.k === 1) hiss(0.6 * k, 0.4, 2500, 300); else if (v.k === 5) hiss(0.4 * k, 0.22, 1500, 450); else if (v.k === 6) { hiss(0.4 * k, 0.35, 3000, 900); tone('triangle', 0.12 * k, 0.3, 300, 520); } else if (v.k === 2) hiss(1.1 * k, 0.25, 5000, 400); else if (v.k === 3 || v.k === 25) hiss(0.5 * k, 0.08, 6000, 900); else if (v.k >= 20) hiss(0.5 * k, 0.3, 1200, 300); else tone('square', 0.2 * k, 0.12, 260, 140); }
     if (v.e === 'boom') { hiss(1.6, 0.7, 1400, 60); tone('sine', 0.9, 0.4, 130, 35); }

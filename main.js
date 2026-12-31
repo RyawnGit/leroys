@@ -13,17 +13,17 @@ const TAPS = Sim.FIRE | Sim.JUMP | Sim.ROPE | Sim.NEXT | Sim.PREV | Sim.DIG;
 let seen = 0, owed = 0, played = 0;
 const due = keys => { owed |= keys & ~seen & TAPS; seen = keys; return (keys | owed) & ~(owed & played); };
 const play = keys => { played = keys; owed &= ~keys; };
-const readKeys = w => { const b = tapped | heldBits() | Touch.read(w) | ($('pause').hidden ? Pad.read(w) : 0); tapped = 0; return b; };
+const readKeys = w => { const k = tapped | heldBits(), pad = $('pause').hidden ? Pad.read(w) : 0, m = Mouse.read(w, k); tapped = 0; return k | Touch.read(w) | pad | (pad >> Sim.AIMBIT ? m & (1 << Sim.AIMBIT) - 1 : m); }; // a stick in use beats a resting mouse
 
 let game = null; // { mode, id, me, names, state, session }
 let snap = false;
 let lobby = null; // host only: { guests: [{ conn, name, heard, player }] }
 let hostConn = null, hostHeard = 0, parcel = null; // parcel: the pieces of a game we are being sent
 
-function show(id) { for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== id; }
+function show(id) { for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== id; if (id === 'menu') Kit.face(); }
 function status(msg, bad) { $('status').textContent = msg; $('status').className = bad ? 'bad' : ''; }
 function menu(msg = '', bad = false) {
-  game = lobby = hostConn = parcel = null; Link.close(); Touch.clear(); show('menu'); status(msg, bad);
+  game = lobby = hostConn = parcel = null; Kit.between(null, false); Link.close(); Touch.clear(); Mouse.clear(); show('menu'); status(msg, bad);
   document.body.classList.remove('playing');
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
@@ -32,8 +32,8 @@ const myName = fallback => cleanName($('name').value, fallback);
 const seed = () => crypto.getRandomValues(new Int32Array(1))[0];
 
 function begin(g) {
-  game = g; snap = true; View.dress(g.looks); held.clear(); Touch.clear(); tapped = seen = owed = played = 0; acc = 0; hostHeard = performance.now();
-  show(null); document.body.classList.add('playing'); View.fit();
+  game = g; snap = true; View.dress(g.looks); held.clear(); Touch.clear(); Mouse.clear(); tapped = seen = owed = played = 0; acc = 0; hostHeard = performance.now();
+  Kit.between(null, false); show(null); document.body.classList.add('playing'); View.fit();
 }
 // Phones only allow this straight after a tap. iPhones don't allow it at all, which is fine.
 function goFullscreen() {
@@ -46,13 +46,13 @@ function practice() {
 }
 
 // ---- bots
-const bots = { alone: 2, online: 0, skill: 2, win: Sim.WIN, ff: 1, teams: 0 }; // how many in each kind of game, how good, kills to win, friendly fire, and teams
+const bots = { alone: 2, online: 0, skill: 2, win: Sim.WIN, ff: 1, teams: 0, map: 0 }; // how many in each kind of game, how good, kills to win, friendly fire, teams, and which map
 const WINS = [5, 10, 15, 20, 30];
-try { const b = JSON.parse(localStorage.getItem('leroys-bots')) || {}; if ([1, 2, 3].includes(b.alone)) bots.alone = b.alone; if ([1, 2, 3].includes(b.skill)) bots.skill = b.skill; if (WINS.includes(b.win)) bots.win = b.win; if (b.ff === 0) bots.ff = 0; if (b.teams === 1) bots.teams = 1; } catch {}
+try { const b = JSON.parse(localStorage.getItem('leroys-bots')) || {}; if ([1, 2, 3].includes(b.alone)) bots.alone = b.alone; if ([1, 2, 3].includes(b.skill)) bots.skill = b.skill; if (WINS.includes(b.win)) bots.win = b.win; if (b.ff === 0) bots.ff = 0; if (b.teams === 1) bots.teams = 1; if (b.map === 1) bots.map = 1; } catch {}
 function showBots() { for (const b of document.querySelectorAll('[data-bots]')) b.setAttribute('aria-pressed', bots[b.dataset.bots] === +b.dataset.n); }
 for (const b of document.querySelectorAll('[data-bots]')) b.onclick = () => {
   bots[b.dataset.bots] = +b.dataset.n; showBots();
-  try { localStorage.setItem('leroys-bots', JSON.stringify({ alone: bots.alone, skill: bots.skill, win: bots.win, ff: bots.ff, teams: bots.teams })); } catch {}
+  try { localStorage.setItem('leroys-bots', JSON.stringify({ alone: bots.alone, skill: bots.skill, win: bots.win, ff: bots.ff, teams: bots.teams, map: bots.map })); } catch {}
   if (lobby && !game) updateLobby();
 };
 function againstBots() {
@@ -91,7 +91,7 @@ function updateLobby() {
   listPlayers(list, cols, on); $('teamTip').hidden = !on;
   $('start').disabled = list.length < 2 || lopsided;
   $('start').textContent = list.length < 2 ? 'Waiting for players' : lopsided ? 'Both teams need a player' : crew().length ? `Start with ${lobby.guests.length + 1} player${lobby.guests.length ? 's' : ''} and ${crew().length} bot${crew().length > 1 ? 's' : ''}` : `Start with ${list.length} players`;
-  for (const g of lobby.guests) Link.send(g.conn, { t: 'lobby', names: list, cols, win: bots.win, ff: bots.ff, sides: on });
+  for (const g of lobby.guests) Link.send(g.conn, { t: 'lobby', names: list, cols, win: bots.win, ff: bots.ff, map: bots.map, sides: on });
 }
 // Freezes the game while everyone gets an exact copy of it, then the 3, 2, 1 starts.
 const CHUNK = 7000;
@@ -179,7 +179,7 @@ const joining = {
   message(conn, m) {
     hostHeard = performance.now(); conn.in = true;
     if (m.t === 'no') menu(String(m.why).slice(0, 120), true);
-    else if (m.t === 'lobby' && !game && Array.isArray(m.names)) { listPlayers(m.names.slice(0, Sim.MAXP).map(n => cleanName(n, 'PLAYER')), Array.isArray(m.cols) ? m.cols : [], Array.isArray(m.sides) ? m.sides.map(t => t ? 1 : 0) : null); $('joinedWin').textContent = m.win > 0 ? `First to ${m.win | 0} kills, friendly fire ${m.ff ? 'on' : 'off'}. ` : ''; show('joined'); }
+    else if (m.t === 'lobby' && !game && Array.isArray(m.names)) { listPlayers(m.names.slice(0, Sim.MAXP).map(n => cleanName(n, 'PLAYER')), Array.isArray(m.cols) ? m.cols : [], Array.isArray(m.sides) ? m.sides.map(t => t ? 1 : 0) : null); $('joinedWin').textContent = m.win > 0 ? `First to ${m.win | 0} kills, friendly fire ${m.ff ? 'on' : 'off'}${m.map ? ', on the low gravity map' : ''}. ` : ''; show('joined'); }
     else if (m.t === 'game') {
       if (!(m.of > 0 && m.of <= 300 && m.n >= 0 && m.n < m.of) || !Array.isArray(m.names)) return;
       if (parcel && m.no < parcel.no) return;
@@ -228,7 +228,7 @@ setInterval(() => {
 }, 500);
 function tick() {
   if (!game || game.frozen || (game.mode === 'bots' && !$('pause').hidden)) return;
-  const ev = [], keys = readKeys(game.state.w[game.me]);
+  const ev = [], me = game.state.w[game.me], keys = readKeys(me) | Kit.between(me, me.dead > 0 && !me.gone && !game.state.over);
   if (game.mode === 'bots') Sim.step(game.state, game.names.map((_, i) => i ? 0 : keys), ev);
   else if (game.mode === 'practice') { Sim.step(game.state, [keys, 0], ev); game.state.boxT = Math.min(game.state.boxT, 150); } // plenty of crates to try things out
   else {
@@ -265,20 +265,21 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 
-const togglePause = () => { $('pauseNote').textContent = game && game.mode === 'bots' ? 'Paused.' : 'The fight carries on while this is open.'; $('pause').hidden = !$('pause').hidden; held.clear(); Touch.clear(); };
+const togglePause = () => { $('pauseNote').textContent = game && game.mode === 'bots' ? 'Paused.' : 'The fight carries on while this is open.'; $('pause').hidden = !$('pause').hidden; held.clear(); Touch.clear(); Mouse.clear(); };
 const toggleSound = () => { $('sound').textContent = Sound.toggle() ? 'Sound is off' : 'Sound is on'; };
 addEventListener('keydown', e => {
   if (!game) return;
   if (e.code === 'Escape') { togglePause(); return; }
   if (e.code === 'KeyM' && !e.repeat) { toggleSound(); return; }
+  if (!$('swap').hidden && $('pause').hidden && !e.repeat) { const at = /^(Digit|Numpad)\d$/.test(e.code) ? (+e.code.slice(-1) + 9) % 10 : e.code === 'Minus' ? 10 : e.code === 'Equal' ? 11 : -1; if (at >= 0) { Kit.choose(at); return; } if (e.code === 'Enter' && !$('swap').contains(document.activeElement)) { Kit.ready(); return; } }
   if (!(e.code in KEYS) || e.ctrlKey || e.metaKey || !$('pause').hidden) return;
   e.preventDefault();
   if (!e.repeat) { held.add(e.code); tapped |= KEYS[e.code]; }
 });
 addEventListener('keyup', e => held.delete(e.code));
-addEventListener('blur', () => { held.clear(); Touch.clear(); });
+addEventListener('blur', () => { held.clear(); Touch.clear(); Mouse.clear(); });
 
-for (const b of document.querySelectorAll('[data-look-btn]')) b.onclick = () => View.choose(b.dataset.lookBtn);
+for (const b of document.querySelectorAll('[data-look-btn]')) b.onclick = () => { View.choose(b.dataset.lookBtn); if (!$('menu').hidden) Kit.face(); };
 View.start();
 $('host').onclick = host;
 $('joinForm').onsubmit = e => { e.preventDefault(); join(); };
@@ -290,6 +291,7 @@ $('customise').onclick = () => { show('kit'); Kit.open(); scrollTo(0, 0); };
 $('kitDone').onclick = () => { Kit.save(); show('menu'); };
 $('kitCancel').onclick = () => show('menu');
 $('kitShuffle').onclick = Kit.shuffle;
+$('swapReady').onclick = Kit.ready;
 $('start').onclick = () => { if (lobby && names().length > 1) { goFullscreen(); startMatch(); } };
 $('cancel').onclick = $('leaveLobby').onclick = $('leave').onclick = () => menu();
 $('resume').onclick = $('pauseBtn').onclick = togglePause;
@@ -301,5 +303,6 @@ for (const b of [$('copy'), $('pauseCopy')]) b.onclick = async () => {
   setTimeout(() => { b.textContent = t; }, 1500);
 };
 try { $('name').value = localStorage.getItem('leroys-name') || ''; } catch {}
+Kit.face();
 $('name').onchange = () => { try { localStorage.setItem('leroys-name', $('name').value); } catch {} };
 if (/^#[A-Za-z0-9]{6}$/.test(location.hash)) { $('join').value = location.hash.slice(1).toUpperCase(); status('You have an invite. Press Join.'); }

@@ -27,7 +27,7 @@ const Kit = (() => {
     for (const key in ITEMS) out[key] = k[key];
     return out;
   }
-  const GUNS = Sim.WEAPONS.map((_, k) => k).slice(1); // the laser is not a pick: everyone has it
+  const KEYCAPS = '1234567890-=', GUNS = Sim.WEAPONS.map((_, k) => k).slice(1); // the laser is not a pick: everyone has it
   const looks = kits => kits.reduce((out, k) => [...out, look(k, out.map(o => o.c))], []);
   function cleanLook(o) {
     o = o && typeof o === 'object' ? o : {};
@@ -61,24 +61,41 @@ const Kit = (() => {
     for (const key in ITEMS) {
       const row = document.createElement('div'), name = document.createElement('span'), title = document.createElement('small'), value = document.createElement('b'), n = ITEMS[key].length;
       const step = d => () => { draft[key] = (draft[key] + d + n) % n; }, back = button(TITLES[key] + ': previous', step(-1)), next = button(TITLES[key] + ': next', step(1));
-      back.textContent = '\u25C0'; next.textContent = '\u25B6'; title.textContent = TITLES[key]; value.id = 'kit-' + key;
+      back.textContent = '<'; next.textContent = '>'; title.textContent = TITLES[key]; value.id = 'kit-' + key;
       row.className = 'pick'; name.setAttribute('aria-live', 'polite'); name.append(title, ' ', value); row.append(back, name, next); $('kitRows').append(row);
     }
-    GUNS.forEach(i => {
-      const w = Sim.WEAPONS[i], b = button(w.name, () => toggle(draft.guns, i, PICKS)), src = InkArt.gunIcon(i), c = document.createElement('canvas'), t = document.createElement('span');
-      c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); t.textContent = w.name; b.append(c, t); $('kitGuns').append(b);
-    });
+    GUNS.forEach(i => { const b = button(Sim.WEAPONS[i].name, () => toggle(draft.guns, i, PICKS)); label(b, i); $('kitGuns').append(b); });
   }
+  function label(b, i) { const src = InkArt.gunIcon(i), c = document.createElement('canvas'), t = document.createElement('span'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); t.textContent = Sim.WEAPONS[i].name; b.append(c, t); }
+
+  // ---- new weapons while waiting to come back. Only for this match: what you saved stays as it is.
+  let life = null; // null while alive, else { guns, touched, ready }
+  function mark() { $('swapGuns').querySelectorAll('button').forEach((b, k) => { const n = life.guns.indexOf(GUNS[k]); b.dataset.n = n < 0 ? '' : n + 1; b.setAttribute('aria-pressed', n >= 0); }); $('swapReady').disabled = !life.touched || life.guns.length < PICKS; }
+  function choose(k) { if (!life || life.ready || !(k in GUNS)) return; toggle(life.guns, GUNS[k], PICKS); life.touched = true; mark(); }
+  function ready() { if (life && life.touched && life.guns.length === PICKS) { life.ready = true; $('swap').hidden = true; } }
+  // Once a tick: shows or hides the choice, and gives the bits to send.
+  function between(w, on) {
+    if (!on) { if (life) { life = null; $('swap').hidden = true; } return 0; }
+    if (!life) {
+      if (!$('swapGuns').children.length) GUNS.forEach((i, k) => { const b = document.createElement('button'), n = document.createElement('kbd'); b.type = 'button'; b.setAttribute('aria-label', Sim.WEAPONS[i].name); n.textContent = KEYCAPS[k]; label(b, i); b.append(n); b.onclick = e => { choose(k); if (e.detail) b.blur(); }; $('swapGuns').append(b); });
+      life = { guns: w.guns.slice(), touched: false, ready: false }; mark(); $('swap').hidden = false;
+    }
+    if (!life.touched) return 0;
+    if (life.guns.length === PICKS) life.sent = Sim.kitBits(life.guns);
+    // After Ready, send it only until the game has it, because sending it is what holds the clock.
+    return life.ready && Sim.kitBits(w.guns) === life.sent ? 0 : life.sent || Sim.kitBits(w.guns);
+  }
+  function face() { const o = look(mine), p = View.portrait(o, mine.guns[0]); p.e.style.setProperty('--foot', p.foot); p.e.className = View.pixel ? 'pixel' : ''; $('youStage').replaceChildren(p.e); } // your Leroy on the first screen
   function open() { if (!$('kitGuns').children.length) build(); draft = structuredClone(mine); was = isSecret(draft) ? 1 : 0; refresh(); }
   function save() { mine = clean(draft); try { localStorage.setItem('leroys-kit', JSON.stringify(mine)); } catch {} }
   const mix = n => [...Array(n).keys()].map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
   function random() {
-    const k = { cols: mix(COLORS.length).slice(0, 4), guns: mix(GUNS.length).slice(0, PICKS).map(i => GUNS[i]) };
+    const k = { cols: mix(COLORS.length).slice(0, 4), guns: mix(GUNS.length).map(i => GUNS[i]).filter(k => k !== Sim.PORTAL).slice(0, PICKS) }; // bots can't use portals
     for (const key in ITEMS) k[key] = Math.floor(Math.random() * ITEMS[key].length);
     return k;
   }
   function shuffle() { draft = { ...random(), guns: draft.guns }; refresh(); }
   const BOTS = ['WIGGLES', 'NOODLE', 'SPUD', 'GRUB', 'SQUIRM', 'MUDGE', 'BISCUIT', 'TURNIP'];
   const crew = () => mix(BOTS.length).slice(0, Sim.MAXP - 1).map(i => ({ name: BOTS[i] + ' BOT', kit: random() })); // three bots, dressed and armed
-  return { ITEMS, clean, cleanLook, look, looks, open, save, shuffle, crew, get mine() { return mine; } };
+  return { face, ITEMS, clean, cleanLook, look, looks, open, save, shuffle, crew, choose, ready, between, get mine() { return mine; } };
 })();

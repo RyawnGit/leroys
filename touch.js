@@ -37,7 +37,7 @@ const Touch = (() => {
   stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end); stick.addEventListener('lostpointercapture', end);
   // Phones zoom in on a double tap, a pinch (two thumbs count) or a long press, which cuts off one side of the game. Not while playing.
   const playing = () => document.body.classList.contains('playing') && document.getElementById('pause').hidden;
-  for (const n of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(n, e => { if (playing() && e.cancelable && !e.target.closest('#pauseBtn')) e.preventDefault(); }, { passive: false });
+  for (const n of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(n, e => { if (playing() && e.cancelable && !e.target.closest('#pauseBtn, #swap')) e.preventDefault(); }, { passive: false });
   for (const n of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(n, e => { if (playing() && on) e.preventDefault(); }, { passive: false });
   // If it is zoomed all the same, or was before the match began, put it back. Menus can still be zoomed.
   const view = document.querySelector('meta[name=viewport]'), normal = view.content;
@@ -66,6 +66,7 @@ const Touch = (() => {
     }
     if (Math.abs(x) > 0.6) b |= dir;
     aimed = Sim.point(x, y, w.face, aimed); b |= aimed;
+    if (y > 0.5) b |= Sim.D; // only for the secret move: the stick itself aims
     return b;
   }
   return { read, clear, enable, get on() { return on; } };

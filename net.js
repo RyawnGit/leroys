@@ -1,7 +1,7 @@
 // Online play: rollback session (keeps every player's sim in step) and the WebRTC links.
 'use strict';
-const NET_VERSION = 13; // raise whenever sim.js or the messages change
-const PRESSES = (1 << 20) - 1 - Sim.LEFT; // everything a player can send: buttons, and where a stick points
+const NET_VERSION = 14; // raise whenever sim.js or the messages change
+const PRESSES = ~Sim.LEFT; // everything a player can send: buttons, where a stick points, and new weapons while dead
 
 // Only button presses are sent. We guess the other players' buttons, and when a
 // guess turns out wrong we rewind to that tick and replay with the real ones.

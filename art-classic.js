@@ -1,6 +1,7 @@
 // Classic look: the original pixel graphics. Nothing here affects the game state.
 'use strict';
 const ClassicArt = (() => {
+  let spot = () => [160, 100]; // where a place on the map is in the 320x200 picture just drawn
   const VW = 320, VH = 200;
   let W = 0, H = 0;
   const canvas = document.getElementById('game'), g = canvas.getContext('2d');
@@ -142,13 +143,15 @@ const ClassicArt = (() => {
     if (v.e === 'nuke') { burst(v.x, v.y, 120, 5, FIRE, 90); shake = 12; }
     if (v.e === 'pick') burst(v.x, v.y, 14, 1.2, ['#ffd23f', '#fff'], 30);
     if (v.e === 'pile') burst(v.x, v.y, 40, 2.2, ['#7a4e2e', '#b27e4e', '#523220'], 40);
+    const fx = View.sparks(v); if (fx) burst(v.x, v.y, ...fx, 28); if (v.e === 'slam' || v.e === 'snap') shake = Math.min(7, shake + 4);
+    if (v.e === 'scorch') { burst(v.x, v.y, 3 + (v.r >> 1), 2, ['#8fe3ff', '#ffffff', ...DUST], 26); shake = Math.min(3, shake + v.r * 0.05); }
     if (v.e === 'laser') { burst(v.x, v.y, 2, 1.1, ['#ff5a6a', '#ffd0d4', '#fff'], 12); if (Math.random() < 0.3) burst(v.x, v.y, 1, 0.9, DUST, 25); }
     if (v.e === 'heal') burst(v.x, v.y, 16, 1, ['#fff', '#7fe3a0'], 30);
   }
   function particles(s) {
     const t = s.t;
     bits = bits.filter(b => {
-      b.vy += 0.05; b.n--;
+      b.vy += s.map ? 0.025 : 0.05; b.n--;
       const nx = b.x + b.vx, ny = b.y + b.vy, i = (ny | 0) * W + (nx | 0);
       if (t[i]) { b.vx *= 0.3; b.vy = 0; } else { b.x = nx; b.y = ny; }
       return b.n > 0;
@@ -177,6 +180,7 @@ const ClassicArt = (() => {
     if (snap) { cx = tx; cy = ty; bits = []; }
     cx += (tx - cx) * 0.18; cy += (ty - cy) * 0.18;
     const ox = Math.max(-e, Math.min(W - VW + e, Math.round(cx + (Math.random() - 0.5) * shake))), oy = Math.max(0, Math.min(H - VH + under, Math.round(cy + (Math.random() - 0.5) * shake)));
+    spot = (x, y) => [x - ox, y - oy];
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#141017'; g.fillRect(0, 0, VW, VH);
     g.drawImage(land, -ox, -oy); g.drawImage(Gore.canvas, -ox, -oy);
@@ -201,6 +205,7 @@ const ClassicArt = (() => {
       else if (b.k === 6) { px(b.x - 2, b.y - 1, 5, 4, '#fff6c8'); px(b.x, b.y - 4, 1, 3, '#d9462b'); px(b.x - 1, b.y - 3, 3, 1, '#d9462b'); }
       else if (b.k === 8) { px(b.x - 3, b.y - 3, 7, 2, '#d9462b'); px(b.x - 2, b.y - 4, 5, 1, '#d9462b'); px(b.x - 3, b.y - 1, 1, 2, '#15101a'); px(b.x + 3, b.y - 1, 1, 2, '#15101a'); px(b.x - 1, b.y + 1, 3, 3, '#4c5630'); }
       else if (b.k === 9) { px(b.x - 3, b.y - 3, 6, 6, '#3aa7d8'); px(b.x - 1, b.y - 1, 2, 2, '#fff'); }
+      else if (b.k === 10) { px(b.x - 3, b.y - 3, 6, 5, '#2f8f8a'); px(b.x + 3, b.y - 1, 1, 3, '#2f8f8a'); px(b.x - 2, b.y + 2, 5, 2, '#f4f0e6'); px(b.x - 1, b.y - 2, 2, 2, '#ff5ab4'); }
       else if (b.k === 7) { px(b.x - 3, b.y - 3, 6, 6, '#7b35d6'); px(b.x - 2, b.y - 2, 4, 4, '#15101a'); }
       else { px(b.x - 3, b.y - 2, 5, 3, '#fff'); px(b.x + 2, b.y - 2, 2, 2, '#222'); px(b.x - 2, b.y + 1, 1, 2, '#222'); px(b.x + 1, b.y + 1, 1, 2, '#222'); }
     }
@@ -248,29 +253,40 @@ const ClassicArt = (() => {
         return;
       }
       const x = Math.round(q.x), y = Math.round(q.y), a = Sim.angle(q), c = Sim.cos(a), n = Sim.sin(a);
-      if (q.rope) { line(x, y, q.rx, q.ry, '#c8b68a'); g.fillStyle = '#fff'; g.fillRect(Math.round(q.rx) - 1, Math.round(q.ry) - 1, 3, 3); }
+      if (q.rope && !View.slinger(q)) { line(x, y, q.rx, q.ry, '#c8b68a'); g.fillStyle = '#fff'; g.fillRect(Math.round(q.rx) - 1, Math.round(q.ry) - 1, 3, 3); }
+      const shine = View.glow(q, s.tick);
+      if (shine) { for (const [k, c] of [[1, 'rgba(255,170,40,.3)'], [0.75, 'rgba(255,201,61,.45)'], [0.5, 'rgba(255,240,168,.7)']]) { const r = Math.round((8 + 7 * shine.f) * k); for (let j = -r; j <= r; j++) { const h = Math.round(Math.sqrt(r * r + r * 0.6 - j * j)); px(x - h, y - 1 + j, h * 2 + 1, 1, c); } } }
       const bx = x - (q.face > 0 ? 5 : -3);
       if (q.jet) { const h = 3 + (s.tick >> 1) % 3; px(bx, y + 3, 3, h, FIRE[2]); px(bx + 1, y + 3, 1, h - 1, FIRE[1]); }
       px(bx, y - 2, 3, 5, '#8b93a3'); px(bx, y - 1, 3, 1, '#d9462b');
-      if (!q.safe || s.tick % 8 < 5) g.drawImage(sprites[i][q.walk ? (s.tick >> 3) & 1 : 0][q.face > 0 ? 0 : 1], x - 4 - OX, y - 5 - OY);
+      if (!q.safe || s.tick % 8 < 5) { const e = sprites[i][q.walk ? (s.tick >> 3) & 1 : 0][q.face > 0 ? 0 : 1]; g.drawImage(e, x - 4 - OX, y - 5 - OY); if (shine) { g.globalAlpha = shine.f; g.drawImage(View.gold(e), x - 4 - OX, y - 5 - OY); g.globalAlpha = 1; } }
       if (q.spin) for (const u of [0, 3.1416]) {
         const t = s.tick * 0.55 + u; for (let n = 1; n < 9; n++) px(x + Math.cos(t - n * 0.15) * 18, y + Math.sin(t - n * 0.15) * 18, n < 4 ? 2 : 1, n < 4 ? 2 : 1, n < 4 ? '#fff' : '#9fd4ff');
         line(x + Math.cos(t) * 4, y + Math.sin(t) * 4, x + Math.cos(t) * 20, y + Math.sin(t) * 20, '#eef2f8'); px(x + Math.cos(t) * 4 - 1, y + Math.sin(t) * 4 - 1, 2, 2, '#ffd23f');
       }
-      if (!q.beam && View.bare(q)) {}
-      else if (!q.beam && q.sel === Sim.KATANAS) for (const v of [0, 3]) { line(x + c * 3, y + v + n * 3, x + c * 13, y + v + n * 13, v ? '#aeb6c4' : '#eef2f8'); px(x + c * 3, y + v + n * 3, 1, 1, '#ffd23f'); }
-      else if (!q.beam && q.sel === Sim.BOOMERANG) { const f = q.face; line(x + f * 3, y - 3, x + f * 7, y - 3, '#c98a45', 2); line(x + f * 7, y - 3, x + f * 7, y + 1, '#c98a45', 2); px(x + f * 3 - 1, y - 4, 1, 2, '#d9462b'); }
-      else if (!q.beam && q.sel === Sim.FLAME) { line(x + c * 1, y + n * 1, x + c * 5, y + n * 5, '#d9462b', 3); line(x + c * 5, y + n * 5, x + c * 9, y + n * 9, '#d5d9e2'); px(x + c * 10, y + n * 10, 1, 1, '#ffc94a'); }
-      else line(x + c * 2, y + n * 2, x + c * 7, y + n * 7, '#d5d9e2', !q.beam && (q.sel === 1 || q.sel === 4) ? 2 : 1);
+      for (const [k, x, y] of View.held(q).map(([k, u, v]) => [k, Math.round(q.x + u * q.face), Math.round(q.y + v)])) if (k === Sim.UZIS) { line(x + c * 2, y + n * 2, x + c * 6, y + n * 6, '#5a5868', 2); line(x + c * 6, y + n * 6, x + c * 8, y + n * 8, '#d5d9e2'); px(x + c * 3.5 - n * q.face * 2, y + n * 3.5 + Math.abs(c) * 2, 1, 2, '#ffd23f'); }
+      else if (k === Sim.KATANAS) for (const v of [0, 3]) { line(x + c * 3, y + v + n * 3, x + c * 13, y + v + n * 13, v ? '#aeb6c4' : '#eef2f8'); px(x + c * 3, y + v + n * 3, 1, 1, '#ffd23f'); }
+      else if (k === Sim.BOOMERANG) { const f = q.face; line(x + f * 3, y - 3, x + f * 7, y - 3, '#c98a45', 2); line(x + f * 7, y - 3, x + f * 7, y + 1, '#c98a45', 2); px(x + f * 3 - 1, y - 4, 1, 2, '#d9462b'); }
+      else if (k === Sim.PORTAL) { line(x + c * 2, y + n * 2, x + c * 7, y + n * 7, '#3f6f7a', 3); px(x + c * 9 - 1, y + n * 9 - 1, 2, 2, q.gate ? '#ff5ab4' : '#5fe07a'); }
+      else if (k === Sim.HAMMER) { line(x + c * 1, y + n * 1, x + c * 7, y + n * 7, '#3f5f8a'); line(x + c * 8 + n * 3, y + n * 8 - c * 3, x + c * 8 - n * 5, y + n * 8 + c * 5, '#e8c890'); line(x + c * 8 + n * 3, y + n * 8 - c * 3, x + c * 8, y + n * 8, '#b5793a', 3); }
+      else if (k === Sim.WEB) { line(x + c * 1, y + n * 1, x + c * 4, y + n * 4, '#6a5aa8', 2); px(x + c * 6 - 1, y + n * 6 - 1, 3, 3, '#ffffff'); }
+      else if (k === Sim.FLAME) { line(x + c * 1, y + n * 1, x + c * 5, y + n * 5, '#d9462b', 3); line(x + c * 5, y + n * 5, x + c * 9, y + n * 9, '#d5d9e2'); px(x + c * 10, y + n * 10, 1, 1, '#ffc94a'); }
+      else line(x + c * 2, y + n * 2, x + c * 7, y + n * 7, '#d5d9e2', k === 1 || k === 4 ? 2 : 1);
       if (q.beam) {
-        line(x + c * 7, y + n * 7, q.x + c * q.beam, q.y + n * q.beam, '#ff3048', 3);
-        line(x + c * 7, y + n * 7, q.x + c * q.beam, q.y + n * q.beam, '#ffe3e6');
+        for (const r of View.rays(q, 7)) { line(r.x0, r.y0, r.x1, r.y1, '#ff3048', 3); line(r.x0, r.y0, r.x1, r.y1, '#ffe3e6'); }
       }
+      if (shine) for (const [u, v, z] of shine.sparks) px(u, v, z > 1.4 ? 2 : 1, z > 1.4 ? 2 : 1, '#ffe58a');
       if (i === me) { const hx = Math.round(x + c * 24), hy = Math.round(y + n * 24); g.fillStyle = '#fff'; g.fillRect(hx - 2, hy, 2, 1); g.fillRect(hx + 1, hy, 2, 1); g.fillRect(hx, hy - 2, 1, 2); g.fillRect(hx, hy + 1, 1, 2); }
       else { const up = tall(i); text(names[i], x, y - 17 - up, View.tag(s, i), 1, 0.5); bar(x - 8, y - 10 - up, 16, q.hp / Sim.MAXHP, s.teams ? View.tag(s, i) : team(i).m); }
     });
+    for (const q of s.w) for (let m = q.dead || q.fr || q.sh ? null : View.kame(q, s.tick); m; m = m.next) {
+      for (const [x, y] of m.sparks) px(x, y, 1, 1, '#8fe3ff');
+      const ball = (x, y, r, k) => { r = Math.round(r); for (let j = -r; j <= r; j++) { const h = Math.round(Math.sqrt(r * r + r * 0.6 - j * j)); px(Math.round(x) - h, Math.round(y) + j, h * 2 + 1, 1, k); } };
+      for (const [k, c] of [[1, '#2f8fff'], [0.7, '#8fe3ff'], [0.36, '#ffffff']]) { if (m.len) { line(m.x, m.y, m.x + m.c * m.len, m.y + m.n * m.len, c, Math.max(1, Math.round(m.r * k * 2))); if (!m.next) ball(m.x + m.c * m.len, m.y + m.n * m.len, m.r * 1.25 * k, c); } ball(m.x, m.y, m.r * (m.len ? 1.25 : 1) * k, c); }
+    }
     for (const q of s.w) if (q.slow && !q.dead) for (const [x, y] of View.drips(q, s.tick)) px(x, y, 1, 2, '#8fe3ff');
     for (const p of s.p) {
+      if (View.ours(p)) continue;
       const x = Math.round(p.x), y = Math.round(p.y);
       if (p.k === 1) { line(x, y, x - p.vx * 1.5, y - p.vy * 1.5, '#dfe3ea', 2); g.fillStyle = s.tick & 1 ? '#ffc94a' : '#ff8a2b'; g.fillRect(Math.round(x - p.vx * 2.4), Math.round(y - p.vy * 2.4), 2, 2); }
       else if (p.k === Sim.FLAME) { const z = 2 + (p.n >> 3); px(x - (z >> 1), y - (z >> 1), z, z, FIRE[p.n < 6 ? 0 : p.n < 13 ? 1 : p.n < 20 ? 2 : 3]); }
@@ -282,6 +298,10 @@ const ClassicArt = (() => {
       else if (p.k === Sim.VOID) { px(x - 2, y - 2, 5, 5, '#2a1840'); px(x - 2, y, 5, 1, '#b06cff'); }
       else if (p.k === 4) { g.fillStyle = p.n > 70 && p.n % 10 < 5 ? '#ff5a4a' : '#5f8f4a'; g.fillRect(x - 1, y - 1, 3, 3); }
       else line(x, y, x - p.vx * 0.6, y - p.vy * 0.6, '#ffe9a0');
+    }
+    for (const e of View.extras(s)) {
+      if (e.x0 !== e.x1 || e.y0 !== e.y1) { line(e.x0, e.y0, e.x1, e.y1, e.c, Math.max(1, Math.round(e.w))); continue; }
+      const r = Math.max(0, Math.round(e.w / 2 - 0.3)); for (let j = -r; j <= r; j++) { const h = Math.round(Math.sqrt(r * r + r * 0.6 - j * j)); px(Math.round(e.x0) - h, Math.round(e.y0) + j, h * 2 + 1, 1, e.c); }
     }
     for (const b of s.bombs) { px(b.x - 2, b.y - 7, 5, 2, '#d9462b'); px(b.x - 1, b.y - 5, 3, 1, '#2b2833'); px(b.x - 2, b.y - 4, 5, 4, '#4e4a58'); px(b.x - 1, b.y, 3, 1, '#4e4a58'); px(b.x - 1, b.y - 4, 1, 3, '#85808f'); }
     for (const k of s.nukes) for (const [r, w, c] of [[k.r - 14, 28, 'rgba(255,138,43,.35)'], [k.r - 3, 8, '#ff8a2b'], [k.r - 4, 4, '#ffe9a0']]) if (r > 0) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(k.x, k.y, r, 0, 7); g.stroke(); }
@@ -298,37 +318,13 @@ const ClassicArt = (() => {
     g.setTransform(1, 0, 0, 1, 0, 0);
 
     // HUD
-    if (w.slow && !w.dead) text('SLOWED ' + Math.ceil(w.slow / 60), VW / 2, 38, '#8fe3ff', 1, 0.5);
-    const list = View.board(s, names);
-    list.forEach((v, i) => {
-      const f = i / (list.length - 1), m = 6 + View.edge, x = m + f * (VW - 2 * m), c = v.c;
-      text(v.name, x, 5, c, 1, f); text(v.score, x, v.gone ? 13 : 12, v.gone ? c : '#fff', v.gone ? 1 : 2, f);
-    });
-    text('FIRST TO ' + s.win, VW / 2, s.w.length > 2 || s.teams ? 26 : 5, '#a89fb0', 1, 0.5);
-    if (!touch) {
-    const hy = VH - 29;
-    text('LASER', 6, hy - 18, '#cfc7d6'); bar(34, hy - 17, 60, Sim.charge(w), w.re[Sim.LASER] ? '#8a8296' : '#ff5a6a');
-    text('JETPACK', 6, hy - 9, '#cfc7d6'); bar(34, hy - 8, 60, w.fuel / Sim.FUEL, '#5fb4d8');
-    text('HEALTH', 6, hy, '#cfc7d6'); bar(34, hy + 1, 60, w.hp / Sim.MAXHP, w.hp > 30 ? '#7fd06a' : '#e0483e');
-    const q = Sim.gun(w);
-    text(q.name, 6, hy + 9, q.special ? '#ffd23f' : '#fff');
-    bar(6, hy + 17, 88, q.full, q.reloading ? '#8a8296' : '#f2c14e');
-    if (q.reloading) text('RELOADING', 98, hy + 16, '#a89fb0');
-    const mw = 72, mh = Math.round(72 * H / W), mx = VW - mw - 5, my = VH - mh - 5;
-    g.fillStyle = '#0c0a10'; g.fillRect(mx - 1, my - 1, mw + 2, mh + 2);
+    Hud.draw(g, { s, me, names, note, touch, big, pixel: true, text: (a, x, y, k, c, al = 'left') => { const n = Math.max(1, Math.round(k / 7)); text(a, x, Math.round(y - 2.5 * n), c, n, al === 'center' ? 0.5 : al === 'right' ? 1 : 0); }, map: (mx, my, mw, mh) => {
     g.globalAlpha = 0.75; g.drawImage(land, mx, my, mw, mh); g.globalAlpha = 1;
     s.w.forEach((v, i) => { if (!v.dead) { g.fillStyle = View.tag(s, i); g.fillRect(mx + Math.round(v.x / W * mw) - 1, my + Math.round(v.y / H * mh) - 1, 2, 2); } });
     for (const [list, k] of [[s.boxes, '#ffd23f'], [s.sheep, '#fff'], [s.holes, '#a45cff']]) for (const v of list) { g.fillStyle = k; g.fillRect(mx + Math.round(v.x / W * mw), my + Math.round(v.y / H * mh), 1, 1); }
     if (s.crate) { g.fillStyle = '#fff'; g.fillRect(mx + Math.round(s.cx / W * mw), my + Math.round(s.cy / H * mh), 1, 1); }
-    }
-
-    if (s.over) {
-      const won = View.winner(s, names); text(won.name + ' WINS!', VW / 2, 70, won.c, 3, 0.5);
-      if (s.over > 120) text('PRESS FIRE FOR A NEW MAP', VW / 2, 94, '#fff', 1, 0.5);
-    } else if (w.dead && !w.gone) text('BACK IN ' + Math.ceil(w.dead / 60), VW / 2, 80, '#fff', 2, 0.5);
-    if (big) text(big, VW / 2, 50, big === 'GO!' ? '#a6e35a' : '#ffd23f', 6, 0.5);
-    if (note) text(note, VW / 2, 60, '#ffd76a', 1, 0.5);
+    } });
   }
   function start() { canvas.width = VW; canvas.height = VH; canvas.style.imageRendering = 'pixelated'; g.imageSmoothingEnabled = false; }
-  return { shape, FIXED, dress, portrait, start, draw, effect, particles, pixel: true, colors: TEAM.map(c => c.m), names: TEAM.map(c => c.l), dirt: '#81542e', rock: '#707684', air: '#241b25' };
+  return { spot: (x, y) => spot(x, y), shape, FIXED, dress, portrait, start, draw, effect, particles, pixel: true, colors: TEAM.map(c => c.m), names: TEAM.map(c => c.l), dirt: '#81542e', rock: '#707684', air: '#241b25' };
 })();

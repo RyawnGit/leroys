@@ -55,7 +55,7 @@ const Gore = (() => {
     if (changed > t.length * 0.12) { reset(s); return; } // a different map
     const solid = (x, y) => x < 0 || y < 0 || x >= W || y >= H || t[(y | 0) * W + (x | 0)] !== 0;
     drops = drops.filter(d => {
-      d.vy += 0.06; d.x += d.vx; d.y += d.vy;
+      d.vy += s.map ? 0.03 : 0.06; d.x += d.vx; d.y += d.vy;
       if (d.x < 0 || d.y < 0 || d.x >= W || d.y >= H) return false;
       if (!solid(d.x, d.y)) { if (Math.random() < 0.02) mark(d.x, d.y, 110); return true; }
       mark(d.x, d.y, 170); if (d.big) { mark(d.x + 1, d.y, 110); mark(d.x, d.y + 1, 130); mark(d.x - 1, d.y, 90); }
@@ -63,7 +63,7 @@ const Gore = (() => {
     });
     parts = parts.filter(p => {
       if (p.rest) { if (solid(p.x, p.y - 1)) return false; if (solid(p.x, p.y + 2)) return true; p.rest = 0; }
-      p.vy = Math.min(4, p.vy + 0.07); p.a += p.va;
+      p.vy = Math.min(4, p.vy + (s.map ? 0.035 : 0.07)); p.a += p.va;
       if (solid(p.x + p.vx, p.y)) { p.vx *= -0.4; p.va *= -0.7; mark(p.x + Math.sign(p.vx) * -1.5, p.y, 140); } else p.x += p.vx;
       if (solid(p.x, p.y + p.vy + (p.vy > 0 ? 2 : -2))) {
         if (Math.abs(p.vy) > 0.5) splat(p.x, p.y + Math.sign(p.vy) * 2.5, 1);

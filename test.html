@@ -2,15 +2,15 @@
 <script src="sim.js"></script><script src="net.js"></script>
 <script>
 // Hand everyone a special weapon every 5 seconds, the same way in every copy, so the test covers them.
-{ const real = Sim.step; Sim.step = (s, inp, ev) => { if (s.tick % 300 === 20) s.w.forEach((w, i) => { if (!w.dead && !w.fr) { w.sp = (s.tick / 300 + i | 0) % 9 + 1; w.sel = Sim.SLOT; } }); return real(s, inp, ev); }; }
+{ const real = Sim.step; Sim.step = (s, inp, ev) => { if (s.tick % 300 === 20) s.w.forEach((w, i) => { if (!w.dead && !w.fr) { w.sp = (s.tick / 300 + i | 0) % 10 + 1; w.sel = Sim.SLOT; } }); return real(s, inp, ev); }; }
 </script>
 <script>
 // Sessions over a fake laggy, out-of-order network with random buttons. Everyone must
 // match a plain replay of the inputs the host ended up with, even if a guest drops out.
 function match(seed, people, frames, base, jitter, dropAt, bots = 0) {
-  const count = people + bots, skills = Array.from({ length: count }, (_, i) => i < people ? 0 : 1 + i % 3), start = () => Sim.create(seed, count, [], skills, { win: 3, ff: seed % 2, sides: seed % 3 ? null : skills.map((_, i) => i % 2) });
+  const count = people + bots, skills = Array.from({ length: count }, (_, i) => i < people ? 0 : 1 + i % 3), start = () => Sim.create(seed, count, skills.map((k, i) => k ? [[10, 11, 12], [12, 8, 1], [11, 10, 7]][i % 3] : [9 + i % 4, 1 + i, 10]), skills, { win: 3, ff: seed % 2, map: seed % 4 === 1 ? 1 : 0, sides: seed % 3 ? null : skills.map((_, i) => i % 2) });
   let now = 0, gone = -1, desync = false;
-  const wire = [], S = [], keys = Array(count).fill(0), stats = { boom: 0, die: 0, hook: 0, pick: 0, nuke: 0, flame: 0, baa: 0, pile: 0, raid: 0, bomb: 0, jet: 0, holy: 0, hole: 0, merc: 0, bye: 0, slow: 0, spin: 0, catch: 0, flameshot: 0 };
+  const wire = [], S = [], keys = Array(count).fill(0), stats = { boom: 0, die: 0, hook: 0, pick: 0, nuke: 0, flame: 0, baa: 0, pile: 0, raid: 0, bomb: 0, jet: 0, holy: 0, hole: 0, merc: 0, bye: 0, slow: 0, spin: 0, catch: 0, flameshot: 0, kame: 0, scorch: 0, swaps: 0, gate: 0, warp: 0, slam: 0, zap: 0, call: 0, smack: 0, web: 0, burnt: 0, clash: 0, ice: 0, freeze: 0, snap: 0 };
   for (let me = 0; me < people; me++) S[me] = new Session(me, count, start(), (to, m) => wire.push({ from: me, to, at: now + base + Math.random() * jitter, m: JSON.stringify(m) }));
   const there = () => S.map((s, i) => i).filter(i => i !== gone);
   for (; now < frames * 3 && there().some(i => S[i].frame < frames); now++) {
@@ -19,7 +19,9 @@ function match(seed, people, frames, base, jitter, dropAt, bots = 0) {
     for (const me of there()) {
       if (Math.random() < 0.15) keys[me] ^= 1 << Math.floor(Math.random() * 10);
       if (me % 2 && Math.random() < 0.3) keys[me] = keys[me] & 1023 | (Math.random() < 0.2 ? 0 : Sim.point(Math.random() - 0.5, Math.random() - 0.5, 1)); // a stick
-      if (S[me].frame < frames) S[me].advance(keys[me], []); else S[me].transmit();
+      if ((now + me * 40) % 160 < 30) { const q = (now + me * 40) % 160, f = (now + me * 40) % 320 < 160 ? Sim.R : Sim.L; keys[me] = q < 6 ? Sim.D : q < 12 ? Sim.D | f : q < 18 ? f : q < 24 ? f | Sim.FIRE : 0; } // the secret move
+      const mine = S[me].state.w[me], swap = mine.dead && (now >> 4) % 3 ? Sim.kitBits([[9, 10, 11], [12, 7, 8], [5, 9, 12], [4, 4, 4]][(now >> 6) % 4]) : 0; // new weapons while dead; the last is nonsense and must be ignored
+      if (S[me].frame < frames) S[me].advance(keys[me] | swap, []); else S[me].transmit();
       desync = desync || S[me].desynced;
     }
   }
@@ -30,7 +32,7 @@ function match(seed, people, frames, base, jitter, dropAt, bots = 0) {
   }
   for (const me of there()) S[me].rewind([]);
   const truth = start(), ev = [];
-  for (let f = 0; f < frames; f++) Sim.step(truth, S[0].all.map(p => skills[p] ? 0 : S[0].inputs[p][f] ?? Sim.LEFT), ev);
+  for (let f = 0; f < frames; f++) { const had = truth.w.map(w => w.guns.join()); Sim.step(truth, S[0].all.map(p => skills[p] ? 0 : S[0].inputs[p][f] ?? Sim.LEFT), ev); truth.w.forEach((w, i) => { if (w.guns.join() !== had[i]) stats.swaps++; }); }
   for (const e of ev) { if (e.e in stats) stats[e.e]++; if (e.e === 'shot' && e.k === Sim.FLAME) stats.flameshot++; }
   const h = Sim.hash(truth);
   const sticks = S[0].all.filter(p => !skills[p] && p % 2).every(p => S[0].inputs[p].some(v => v > 2047)); // did the stick aims get through?

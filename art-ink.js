@@ -2,6 +2,7 @@
 // Nothing here affects the game state.
 'use strict';
 const InkArt = (() => {
+  let spot = () => [160, 100]; // where a place on the map is in the 320x200 picture just drawn
   const VW = 320, VH = 200, INK = '#0d0a0c';
   const S = matchMedia('(hover: none) and (pointer: coarse)').matches ? 4 : 5; // drawn pixels per game pixel
   const canvas = document.getElementById('game'), g = canvas.getContext('2d');
@@ -202,7 +203,7 @@ const InkArt = (() => {
     () => { cel(poly(-1, -1.3, 5, -1.3, 5, 1.2, 1.4, 1.2, 1, 3.4, -1, 3.4), RED, { s: 0.7, h: 0.4 }); cel(box(5, -0.7, 5, 1.3, 0.3), YELLOW, { s: 0.4, h: 0.3 }); },
     () => { cel(box(-4.5, -1.9, 13, 3.8, 0.6), TEAL, { s: 1.1, h: 0.5 }); cel(poly(8, -1.9, 10.6, -2.9, 10.6, 2.9, 8, 1.9), METAL, { s: 0.9, h: 0.4 }); },
     () => { cel(poly(-4.6, 0.2, 0.6, -1.2, 0.6, 1.2, -4, 3.2), WOOD, { s: 0.8, h: 0.4 }); cel(box(0.2, -1.5, 9.8, 2.3, 0.4), METAL, { s: 0.8, h: 0.4 }); },
-    () => { cel(box(-2.4, -2.2, 5.6, 4.6, 0.8), YELLOW, { s: 1.1, h: 0.5 }); cel(box(3, -1.7, 7.4, 3.5, 0.5), METAL, { s: 1, h: 0.4 }); stroke(3.2, -0.4, 10, -0.4, 0.6); stroke(3.2, 0.8, 10, 0.8, 0.6); },
+    () => { cel(box(0.6, 0.6, 2, 4.4, 0.3), YELLOW, { s: 0.6, h: 0.3 }); cel(box(-2.8, -1.7, 7.4, 3, 0.5), METAL, { s: 0.9, h: 0.4 }); cel(box(4.4, -1, 3.2, 1.5, 0.3), METAL, { s: 0.5, h: 0.3 }); fill(box(-1, -2.3, 2.6, 0.9, 0.2), INK); }, // an uzi; there are always two
     () => { cel(box(3.2, -4, 2.2, 1.8, 0.3), METAL, { s: 0.5, h: 0.3 }); cel(oval(4.3, 0.2, 2.7, 2.9), GREEN, { s: 1.1, h: 0.6 }); },
   ];
   const boomShape = (k = 1) => { cel(poly(-4.4 * k, -2.6 * k, 2.8 * k, -2.6 * k, 2.8 * k, 4.4 * k, 0.8 * k, 4.4 * k, 0.4 * k, -0.4 * k, -4.4 * k, -0.7 * k), ['#c98a45', '#8a5626', '#e8b472'], { s: 0.7, h: 0.4, o: 0.5, lines: false }); fill(poly(-4.4 * k, -2.6 * k, -2.8 * k, -2.6 * k, -2.8 * k, -0.6 * k, -4.4 * k, -0.7 * k), '#c93f2c'); fill(poly(2.8 * k, 4.4 * k, 0.8 * k, 4.4 * k, 0.7 * k, 2.9 * k, 2.8 * k, 2.9 * k), '#c93f2c'); };
@@ -210,7 +211,13 @@ const InkArt = (() => {
   GUNS.push(
     () => { cel(box(-3, -2.2, 6.4, 4.6, 1.6), RED, { s: 1.2, h: 0.5 }); cel(box(3, -1.1, 6, 2.1, 0.4), METAL, { s: 0.7, h: 0.3 }); cel(poly(8.6, -1.6, 10.8, -2.1, 10.8, 2.1, 8.6, 1.6), YELLOW, { s: 0.6, h: 0.3 }); fill(oval(11.7, 0, 1, 1), '#ff8a2b'); },
     () => { c.save(); c.translate(4.6, -0.6); boomShape(); c.restore(); },
-    () => { bladeShape(2, 10.4, 2.6); bladeShape(2, 10.4, -0.6); });
+    () => { bladeShape(2, 10.4, 2.6); bladeShape(2, 10.4, -0.6); },
+    () => { for (const [r, k] of [[4.4, INK], [3.8, '#2f8fff'], [2.7, '#8fe3ff'], [1.4, '#ffffff']]) fill(oval(4.6, 0, r), k); for (const [x, y] of [[-1.6, -3], [-2.6, 0.4], [-1.2, 3.2], [10.6, -2.6], [11, 2.2]]) { fill(oval(x, y, 1.1), INK); fill(oval(x, y, 0.65), '#8fe3ff'); } },
+    () => { cel(box(-4, -1.3, 12, 2.6, 0.6), ['#3f6f7a', '#24434a', '#8fc0c8'], { s: 0.8, h: 0.4 }); for (const [x, q] of [[-0.4, '#5fe07a'], [3.4, '#ff5ab4']]) { fill(oval(x, 0, 1.5, 3), INK); fill(oval(x, 0, 0.9, 2.4), q); } cel(poly(7.4, -1.4, 10.4, -3, 10.4, 3, 7.4, 1.4), METAL, { s: 0.6, h: 0.3 }); },
+    () => { cel(box(-4, -0.7, 12, 1.5, 0.4), ['#3f5f8a', '#263a57', '#88a8d0'], { s: 0.5, h: 0.3 }); cel(poly(7, 2, 10, 2, 8.6, 6.6), ['#e8c890', '#a88850', '#fff0c8'], { s: 0.5, h: 0.3 }); cel(box(6.8, -2.4, 3.6, 4.8, 0.4), ['#b5793a', '#74491f', '#e8b070'], { s: 0.8, h: 0.4 }); cel(box(5.8, -5, 5.6, 2.8, 0.6), ['#d99a52', '#8f5e2a', '#ffd090'], { s: 0.8, h: 0.4 }); },
+    () => { for (const [x, r] of [[-3.6, 1.2], [-1, 2], [4.6, 4.3]]) for (const [z, k] of [[r + 0.6, INK], [r, '#e8482a'], [r * 0.7, '#ffb03a'], [r * 0.35, '#fff6c8']]) fill(oval(x, 0, z), k); },
+() => { cel(box(-4, -1.9, 7.4, 3.9, 1), ['#6a5aa8', '#443a70', '#a99be0'], { s: 1, h: 0.5 }); cel(box(3, -1.3, 2.4, 2.6, 0.3), METAL, { s: 0.5, h: 0.3 }); cel(oval(7.6, 0, 3), ['#ffffff', '#b9c4d6', '#ffffff'], { s: 0.9, h: 0 }); for (const y of [-1.3, 0.2, 1.6]) stroke(5.5, y, 9.6, y - 0.8, 0.4); });
+  const gauntletShape = (k = 1) => { const O = { s: 0.9 * k, h: 0.5 * k, o: 0.45, lines: false }, TEAL = ['#2f8f8a', '#1d5c5a', '#7fd0c8']; cel(oval(2.8 * k, 0.4 * k, 1.3 * k, 1.9 * k), TEAL, O); cel(oval(-0.3 * k, -1 * k, 3.3 * k, 3 * k), TEAL, O); cel(box(-2.6 * k, 1.8 * k, 4.8 * k, 2 * k, 0.5), WHITE, O); fill(oval(-0.4 * k, -1.2 * k, 1.5 * k), INK); fill(oval(-0.4 * k, -1.2 * k, 1.1 * k), '#ff5ab4'); }; // a mitten with one big gem
   const WHITE = ['#e4e6e2', '#a3aaab', '#ffffff'], WOOL = ['#efe8d8', '#b9ad98', '#ffffff'];
   const sheepShape = (k = 1) => { // facing right, centred
     for (const x of [-2.6, 1.6]) cel(box(x * k, 1.6 * k, 1.3 * k, 3 * k, 0.3), ['#3a3236', '#221c20', '#5a4f55'], { s: 0.3, h: 0, o: 0.4, lines: false });
@@ -237,6 +244,7 @@ const InkArt = (() => {
     fill(P(p => { p.moveTo(-4, -17.6); p.quadraticCurveTo(-4, -25, 0, -26.4); p.quadraticCurveTo(4, -25, 4, -17.6); p.quadraticCurveTo(0, -20, -4, -17.6); p.closePath(); }), '#f4f0e6');
   };
   for (const shape of [relicShape, voidShape, null, gooShape]) SPECIAL_GUNS.push(() => { c.save(); c.translate(4.4, 0.4); if (shape) shape(1.1); else { c.translate(0, 6.6); c.scale(0.36, 0.36); chuteShape(); } c.restore(); });
+  SPECIAL_GUNS.push(() => { c.save(); c.translate(4.4, 0); gauntletShape(1); c.restore(); });
   function fridgeShape(open) {
     cel(box(-5, -9, 10, 18, 1.2), WHITE, { s: 1.6, h: 0.7, o: 0.65 });
     if (open) { fill(box(-3.7, -7.6, 7.4, 15.2, 0.6), '#3b444a'); return; }
@@ -386,7 +394,7 @@ const InkArt = (() => {
     boxes = [null, () => { fill(oval(0, 0, 0.8), INK); for (let i = 0; i < 3; i++) { const a = i * 2.094 - 1.571; fill(P(p => { p.moveTo(Math.cos(a - 0.5) * 1.2, Math.sin(a - 0.5) * 1.2); p.arc(0, 0, 3.4, a - 0.5, a + 0.5); p.arc(0, 0, 1.2, a + 0.5, a - 0.5, true); }), INK); } },
       () => { fill(P(p => { p.moveTo(0, -3.6); p.quadraticCurveTo(3.6, 0, 2.2, 2.4); p.quadraticCurveTo(0, 4, -2.2, 2.4); p.quadraticCurveTo(-3.2, 0.4, -1.2, -0.8); p.closePath(); }), '#c9341f'); fill(oval(0.1, 1.7, 1.1, 1.3), '#ffd45c'); },
       () => { c.save(); c.translate(-0.4, 0.2); sheepShape(0.55); c.restore(); },
-      () => clodShape(1.05), () => { c.save(); c.scale(0.72, 0.72); bombShape(); c.restore(); }, () => { c.save(); c.translate(0, 1.2); relicShape(1.05); c.restore(); }, () => voidShape(1.3), () => { c.save(); c.translate(0, 4.8); c.scale(0.3, 0.3); chuteShape(); c.restore(); }, () => gooShape(1.3)].map(icon => icon && sprite(-8, -8, 8, 8, () => { cel(box(-6, -5.4, 12, 11, 0.8), YELLOW, { s: 1.3, h: 0.6, o: 0.6 }); icon(); }));
+      () => clodShape(1.05), () => { c.save(); c.scale(0.72, 0.72); bombShape(); c.restore(); }, () => { c.save(); c.translate(0, 1.2); relicShape(1.05); c.restore(); }, () => voidShape(1.3), () => { c.save(); c.translate(0, 4.8); c.scale(0.3, 0.3); chuteShape(); c.restore(); }, () => gooShape(1.3), () => gauntletShape(0.9)].map(icon => icon && sprite(-8, -8, 8, 8, () => { cel(box(-6, -5.4, 12, 11, 0.8), YELLOW, { s: 1.3, h: 0.6, o: 0.6 }); icon(); }));
     sheep = faces(() => sprite(-8, -7, 9, 7, () => sheepShape()));
     shelter = sprite(-17, -20, 17, 3, () => shelterShape());
     planes = [0, 1, 2].map(t => faces(() => sprite(-30, -14, 27, 12, () => planeShape(t))));
@@ -452,6 +460,8 @@ const InkArt = (() => {
     if (v.e === 'pile') scatter(v.x, v.y, 26, 2, DUST, 45, 1.8);
     if (v.e === 'flame') shake = Math.min(6, shake + 2);
     if (v.e === 'pick') scatter(v.x, v.y, 10, 1.2, ['#ffd23f', '#fff'], 30, 1);
+    const fx = View.sparks(v); if (fx) scatter(v.x, v.y, ...fx, 28, 1.3); if (v.e === 'slam' || v.e === 'snap') shake = Math.min(7, shake + 4);
+    if (v.e === 'scorch') { scatter(v.x, v.y, 2 + (v.r >> 2), 2, ['#8fe3ff', '#ffffff', ...DUST], 26, 1.4); shake = Math.min(3, shake + v.r * 0.05); }
     if (v.e === 'laser' && Math.random() < 0.3) scatter(v.x, v.y, 1, 0.9, DUST, 26, 1.2);
     if (v.e === 'heal') scatter(v.x, v.y, 10, 1, ['#fff', '#8fd18a'], 30, 1);
   }
@@ -459,7 +469,7 @@ const InkArt = (() => {
     const t = s.t, w = s.W;
     for (const p of s.p) if (p.k === 1 && s.tick % 4 === 0 && p.n > 3) puffs.push({ x: p.x - p.vx * 1.5, y: p.y - p.vy * 1.5, n: 0, z: 0.7 });
     bits = bits.filter(b => {
-      b.vy += 0.05; b.n--;
+      b.vy += s.map ? 0.025 : 0.05; b.n--;
       const nx = b.x + b.vx, ny = b.y + b.vy;
       if (t[(ny | 0) * w + (nx | 0)]) { b.vx *= 0.3; b.vy = 0; } else { b.x = nx; b.y = ny; }
       return b.n > 0;
@@ -473,17 +483,7 @@ const InkArt = (() => {
   }
 
   // ---- drawing
-  let font = 'sans-serif';
-  function pickFont() { // phones have no Impact
-    const width = f => { g.font = f; return g.measureText('LEROYS').width; };
-    font = width('40px Impact, monospace') !== width('40px monospace') ? 'px Impact, sans-serif' : 'px "Arial Narrow", "Roboto Condensed", sans-serif-condensed, system-ui, sans-serif';
-    if (!font.startsWith('px Impact')) weight = '900 ';
-  }
-  let weight = '';
-  function text(str, x, y, size, color, align = 'left') {
-    g.font = weight + size + font; g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    g.strokeStyle = INK; g.lineWidth = size * 0.24; g.strokeText(str, x, y); g.fillStyle = color; g.fillText(str, x, y);
-  }
+  function text(str, x, y, size, color, align = 'left') { Hud.smooth(g)(str, x, y, size, color, align); }
   function rect(x, y, w, h, r, k) { g.fillStyle = k; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); g.fill(); }
   function bar(x, y, w, h, f, k, b = 0.9) { rect(x - b, y - b, w + 2 * b, h + 2 * b, b * 1.5, INK); rect(x, y, w, h, b * 0.6, '#4a4046'); rect(x, y, w * Math.max(0, Math.min(1, f)), h, b * 0.6, k); }
   function line(k, w, x0, y0, x1, y1) { g.strokeStyle = k; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
@@ -498,6 +498,7 @@ const InkArt = (() => {
     cx += (tx - cx) * 0.18; cy += (ty - cy) * 0.18;
     const near = v => Math.round(v * S) / S;
     const ox = near(clamp(cx + (Math.random() - 0.5) * shake, maxX, e)), oy = near(clamp(cy + (Math.random() - 0.5) * shake, maxY));
+    spot = (x, y) => [x - ox, y - oy];
     terrain(s.t, ox, oy, snap, s.bombs.length > 0 || s.nukes.length > 0);
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (oy + VH > H || ox < 0 || ox > maxX) { g.fillStyle = '#1a1418'; g.fillRect(0, 0, canvas.width, canvas.height); }
@@ -510,7 +511,7 @@ const InkArt = (() => {
     for (const m of mushrooms) { g.globalAlpha = Math.min(1, (150 - m.n) / 50); stamp(cloud, m.x, m.y - m.n * 0.12, 0, Math.min(1.7, 0.3 + m.n / 26)); g.globalAlpha = 1; }
     if (s.crate) stamp(crate, s.cx, s.cy);
     for (const b of s.boxes) stamp(boxes[b.k], b.x, b.y - 0.6 + Math.sin(s.tick * 0.08) * 0.5, 0, 0.9);
-    for (const q of s.w) if (!q.dead && q.rope) { line(INK, 1.5, q.x, q.y - 2, q.rx, q.ry); line('#c2ab7c', 0.7, q.x, q.y - 2, q.rx, q.ry); stamp(hook, q.rx, q.ry); }
+    for (const q of s.w) if (!q.dead && q.rope && !View.slinger(q)) { line(INK, 1.5, q.x, q.y - 2, q.rx, q.ry); line('#c2ab7c', 0.7, q.x, q.y - 2, q.rx, q.ry); stamp(hook, q.rx, q.ry); }
     for (const p of puffs) if (p.n >= 0) stamp(puff, p.x, p.y, 0, p.z * (p.n < 4 ? 0.5 + p.n / 8 : 1 - (p.n - 4) / 24));
     if (s.fire.length) { // one body of fire: outline, orange, yellow, then tongues along the top edge
       const cw = s.W / Sim.CELL, lit = new Set(), cells = [];
@@ -551,16 +552,20 @@ const InkArt = (() => {
         return;
       }
       const f = q.face > 0 ? 0 : 1, air = !q.ground, pose = air ? 2 : q.walk && (s.tick >> 3) & 1 ? 1 : 0;
+      const shine = View.glow(q, s.tick);
+      if (shine) for (const [k, c] of [[1, 'rgba(255,170,40,.32)'], [0.76, 'rgba(255,201,61,.5)'], [0.5, 'rgba(255,240,168,.8)']]) { g.fillStyle = c; g.beginPath(); g.arc(q.x, q.y - 1, (9 + 8 * shine.f) * k, 0, 7); g.fill(); }
       const bx = q.x - q.face * 3.9, by = q.y + (air ? -0.6 : 0.4);
       stamp(pack[f], bx, by, 0, 0.68, q.face);
       stamp(worms[i][pose][f], q.x, q.y + (air ? 4.4 : 5), 0, Z, q.face);
+      if (shine) { g.globalAlpha = shine.f; stamp({ ...worms[i][pose][f], e: View.gold(worms[i][pose][f].e) }, q.x, q.y + (air ? 4.4 : 5), 0, Z, q.face); g.globalAlpha = 1; }
       if (q.jet) { const h = 6 + (s.tick * 7 % 5) * 0.7; for (const [w, len, k] of [[2.7, h + 1.4, INK], [1.9, h, '#ff9b3a'], [1, h * 0.6, '#fff4c4']]) { g.fillStyle = k; g.beginPath(); g.moveTo(bx - w, by + 2); g.quadraticCurveTo(bx - w * 0.6, by + 2 + len * 0.6, bx, by + 2 + len); g.quadraticCurveTo(bx + w * 0.6, by + 2 + len * 0.6, bx + w, by + 2); g.fill(); } }
       if (q.spin) for (const u of [0, 3.1416]) {
         const t = s.tick * 0.55 + u; g.lineCap = 'round';
         for (const [w, k] of [[4.6, INK], [3.2, '#9fd4ff'], [1.4, '#ffffff']]) { g.strokeStyle = k; g.lineWidth = w; g.beginPath(); g.arc(q.x, q.y, 18, t - 1.1, t - 0.1); g.stroke(); }
         stamp(blade, q.x, q.y, t, 1);
       }
-      if (q.beam || !View.bare(q)) stamp((q.beam ? guns[Sim.LASER] : q.sel >= Sim.SLOT ? specials[q.sp || 1] : guns[q.sel])[f], q.x + q.face * 0.9, q.y + 0.6, q.aim / 512 * 6.283185, Z, q.face);
+      for (const [k, u, v] of View.held(q)) stamp((k >= Sim.SLOT ? specials[q.sp || 1] : guns[k])[f], q.x + q.face * (0.9 + u), q.y + 0.6 + v, q.aim / 512 * 6.283185, Z, q.face);
+      if (shine) for (const [u, v, z] of shine.sparks) { g.fillStyle = INK; g.fillRect(u - z / 2 - 0.4, v - z / 2 - 0.4, z + 0.8, z + 0.8); g.fillStyle = '#ffe58a'; g.fillRect(u - z / 2, v - z / 2, z, z); }
     });
     for (const q of s.mercs) {
       const air = !q.n, x = q.x + (air ? Math.sin(s.tick * 0.05) * 3 : 0), f = q.face > 0 ? 0 : 1;
@@ -573,14 +578,22 @@ const InkArt = (() => {
     for (const q of s.sheep) stamp(sheep[q.face > 0 ? 0 : 1], q.x, q.y + (q.ground ? 0 : -0.6), q.ground ? 0 : Math.max(-0.4, Math.min(0.4, q.vy * 0.15)), 0.85, q.face);
     for (const q of s.sheep) stamp(wing[flapping(q)], q.x - q.face * 0.4, q.y - (q.ground ? 1.4 : 2.2), 0, 0.85, q.face);
     for (const q of s.w) if (q.beam) {
-      const a = Sim.angle(q), c = Sim.cos(a), n = Sim.sin(a), d = Math.min(q.beam, 8), x0 = q.x + c * d, y0 = q.y + n * d, x1 = q.x + c * q.beam, y1 = q.y + n * q.beam;
-      g.globalCompositeOperation = 'lighter'; line('rgba(255,42,28,.14)', 9, x0, y0, x1, y1); line('rgba(255,42,28,.24)', 5.5, x0, y0, x1, y1); stamp(glows[1], x1, y1); g.globalCompositeOperation = 'source-over';
-      line(INK, 2.7, x0, y0, x1, y1); line('#ee2f22', 1.8, x0, y0, x1, y1); line('#fff', 0.65, x0, y0, x1, y1);
+      const rays = View.rays(q, 8), { x1, y1 } = rays[rays.length - 1];
+      g.globalCompositeOperation = 'lighter'; for (const r of rays) { line('rgba(255,42,28,.14)', 9, r.x0, r.y0, r.x1, r.y1); line('rgba(255,42,28,.24)', 5.5, r.x0, r.y0, r.x1, r.y1); } stamp(glows[1], x1, y1); g.globalCompositeOperation = 'source-over';
+      for (const [k, w] of [[INK, 2.7], ['#ee2f22', 1.8], ['#fff', 0.65]]) for (const r of rays) line(k, w, r.x0, r.y0, r.x1, r.y1);
       stamp(spark, x1, y1, s.tick * 0.7, 0.85 + (s.tick & 1) * 0.25);
+    }
+    for (const q of s.w) for (let m = q.dead || q.fr || q.sh ? null : View.kame(q, s.tick); m; m = m.next) {
+      const x1 = m.x + m.c * m.len, y1 = m.y + m.n * m.len, disc = (x, y, r, k) => { g.fillStyle = k; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+      for (const [x, y] of m.sparks) { disc(x, y, 1.2, INK); disc(x, y, 0.75, '#8fe3ff'); }
+      g.globalCompositeOperation = 'lighter'; disc(m.x, m.y, m.r * 2.2, 'rgba(47,143,255,.22)'); if (m.len) line('rgba(47,143,255,.2)', m.r * 3.2, m.x, m.y, x1, y1); g.globalCompositeOperation = 'source-over';
+      for (const [k, grow, c] of [[1, 0.8, INK], [1, 0, '#2f8fff'], [0.7, 0, '#8fe3ff'], [0.36, 0, '#ffffff']]) { if (m.len) { line(c, 2 * (m.r * k + grow), m.x, m.y, x1, y1); if (!m.next) disc(x1, y1, m.r * 1.25 * k + grow, c); } disc(m.x, m.y, m.r * (m.len ? 1.25 : 1) * k + grow, c); }
     }
     { const lit = s.p.filter(p => p.k === Sim.FLAME); // flames share one outline
       for (const [grow, size, k] of [[0.8, 1, INK], [0, 1, '#e8661f'], [0, 0.62, '#ffc23c'], [0, 0.3, '#fff4c4']]) { g.fillStyle = k; g.beginPath(); for (const p of lit) { const r = (1.2 + p.n * 0.16) * size + grow; g.moveTo(p.x + r, p.y); g.arc(p.x, p.y, r, 0, 7); } g.fill(); } }
+    { const list = View.extras(s); for (const pass of [0, 1]) for (const e of list) { const w = pass ? e.w : e.w + (e.w < 0.8 ? 0.6 : 1.5), k = pass ? e.c : INK; if (e.x0 === e.x1 && e.y0 === e.y1) { g.fillStyle = k; g.beginPath(); g.arc(e.x0, e.y0, w / 2, 0, 7); g.fill(); } else line(k, w, e.x0, e.y0, e.x1, e.y1); } }
     for (const p of s.p) {
+      if (View.ours(p)) continue;
       const a = Math.atan2(p.vy, p.vx);
       if (p.k === 1) { stamp(spark, p.x - Math.cos(a) * 2, p.y - Math.sin(a) * 2, s.tick, 0.36 + (s.tick & 1) * 0.1); stamp(rocket, p.x - Math.cos(a) * 3, p.y - Math.sin(a) * 3, a, 0.75); }
       else if (p.k === Sim.FLAME) {}
@@ -617,43 +630,25 @@ const InkArt = (() => {
     // HUD
     g.setTransform(S, 0, 0, S, 0, 0);
     if (flash > 0.02) { g.fillStyle = `rgba(255,246,214,${flash * 0.85})`; g.fillRect(0, 0, VW, VH); }
-    if (w.slow && !w.dead) text('SLOWED ' + Math.ceil(w.slow / 60), VW / 2, 42, 8, '#8fe3ff', 'center');
-    const list = View.board(s, names), last = list.length - 1;
-    list.forEach((v, i) => {
-      const f = i / last, m = 7 + View.edge, x = m + f * (VW - 2 * m), al = i === 0 ? 'left' : i === last ? 'right' : 'center';
-      text(v.name.toUpperCase(), x, 7.5, 6.5, v.c, al);
-      text(v.score, x, v.gone ? 16 : 17, v.gone ? 6 : 10.5, v.gone ? '#8d838a' : '#fff', al);
-    });
-    text('FIRST TO ' + s.win, VW / 2, last > 1 || s.teams ? 28.5 : 7.5, 5.5, '#cbbfb5', 'center');
-    if (!touch) {
-      const q = Sim.gun(w);
-      text('LASER', 7, VH - 44.5, 6, '#cbbfb5'); bar(34, VH - 46, 60, 3, Sim.charge(w), w.re[Sim.LASER] ? '#8d838a' : '#ff5a6a');
-      text('JETPACK', 7, VH - 35.5, 6, '#cbbfb5'); bar(34, VH - 37, 60, 3, w.fuel / Sim.FUEL, '#5fb4d8');
-      text('HEALTH', 7, VH - 26.5, 6, '#cbbfb5'); bar(34, VH - 28, 60, 3, w.hp / Sim.MAXHP, w.hp > 30 ? '#8fbf4a' : '#d2402e');
-      text(q.name, 7, VH - 17.5, 6, q.special ? '#ffd23f' : '#fff');
-      bar(7, VH - 12, 87, 3, q.full, q.reloading ? '#8d838a' : '#e8b33c');
-      if (q.reloading) text('RELOADING', 98, VH - 10.5, 5.5, '#cbbfb5');
-      const mw = 72, mh = mw * H / W; View.minimap(g, s, VW - mw - 5, VH - mh - 5, mw, mh);
-    }
-    if (s.over) {
-      const won = View.winner(s, names); text(won.name.toUpperCase() + ' WINS!', VW / 2, 80, 26, won.c, 'center');
-      if (s.over > 120) text('PRESS FIRE FOR A NEW MAP', VW / 2, 102, 9, '#fff', 'center');
-    } else if (w.dead && !w.gone) text('BACK IN ' + Math.ceil(w.dead / 60), VW / 2, 84, 15, '#fff', 'center');
-    if (big) text(big, VW / 2, 66, 40, big === 'GO!' ? '#c3d272' : '#ffd23f', 'center');
-    if (note) text(note, VW / 2, 58, 11, '#ffd76a', 'center');
+    Hud.draw(g, { s, me, names, note, touch, big, text, map: (x, y, a, b) => View.minimap(g, s, x, y, a, b) });
   }
   let ready = false;
   function start() {
     canvas.width = VW * S; canvas.height = VH * S; canvas.style.imageRendering = 'auto'; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     prepare();
   }
-  function prepare() { if (!ready) { textures(); sprites(); pickFont(); ready = true; dress(who); } }
+  function prepare() { if (!ready) { textures(); sprites(); ready = true; dress(who); } }
   // For the customise screen: the player, large, holding their first weapon. foot is how far down the ground is.
   function portrait(o, gun) {
     prepare();
-    return { e: sprite(-14, -26, 14, 5, () => { leroy(o, 0); c.save(); c.translate(1.4, o.bb ? -4 : -5.8); GUNS[gun](); c.restore(); }, 3.2).e, foot: 0.85 };
+    return { e: sprite(-14, -26, 14, 5, () => { leroy(o, 0); c.save(); c.translate(1.4, o.bb ? -4 : -5.8); GUNS[gun](); if (gun === Sim.UZIS) { c.translate(-1.6, 3.4); GUNS[gun](); } c.restore(); }, 3.2).e, foot: 0.85 };
   }
-  const gunIcon = k => { prepare(); return guns[k][0].e; };
-  const gunSprite = w => (w.sel >= Sim.SLOT ? specials[w.sp || 1] : guns[w.sel])[0];
-  return { dress, portrait, gunIcon, start, draw, effect, particles, gunSprite, colors: SKIN.map(k => k[0]), names: NAMES, dirt: DIRT, rock: ROCK, air: '#3d3138' };
+  let pair = null;
+  function gunIcon(k) {
+    prepare(); const one = guns[k][0].e; if (k !== Sim.UZIS) return one;
+    if (!pair) { pair = document.createElement('canvas'); pair.width = one.width; pair.height = one.height; const p = pair.getContext('2d'), z = 0.8; for (const [x, y] of [[0.2, -0.02], [0, 0.2]]) p.drawImage(one, one.width * x, one.height * y, one.width * z, one.height * z); }
+    return pair;
+  }
+  const gunSprite = w => w.sel >= Sim.SLOT ? specials[w.sp || 1][0] : { e: gunIcon(w.sel) };
+  return { spot: (x, y) => spot(x, y), dress, portrait, gunIcon, start, draw, effect, particles, gunSprite, colors: SKIN.map(k => k[0]), names: NAMES, dirt: DIRT, rock: ROCK, air: '#3d3138' };
 })();

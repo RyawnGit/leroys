@@ -4,103 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Leroys</title>
-<style>
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #141017; color: #ece6dc; font: 16px/1.45 Consolas, Menlo, monospace; }
-  #game { display: none; }
-  .playing { overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
-  .playing #game { display: block; }
-  .panel { width: min(440px, 100vw - 32px); padding: 24px 0; }
-  #pause { z-index: 2; position: fixed; inset: 0; margin: auto; height: max-content; padding: 24px; background: #211a26; border: 2px solid #b27e4e; }
-  [hidden] { display: none !important; }
-  h1 { margin: 0 0 4px; font-size: 56px; line-height: 1; letter-spacing: 2px; color: #8fd14f; text-shadow: 4px 4px 0 #4f8a2c; }
-  h2 { margin: 0 0 12px; font-size: 20px; }
-  p { margin: 0 0 20px; }
-  label { display: block; margin-bottom: 4px; color: #b9adbd; }
-  input, button { font: inherit; padding: 11px 14px; border: 2px solid #5b4a60; background: #211a26; color: inherit; border-radius: 0; }
-  input { width: 100%; }
-  #join { text-transform: uppercase; }
-  button { cursor: pointer; background: #7a4e2e; border-color: #b27e4e; }
-  button:hover { background: #91603a; }
-  button.quiet { background: none; border-color: #5b4a60; }
-  button:disabled { background: #211a26; border-color: #5b4a60; color: #b9adbd; cursor: default; }
-  .players { list-style: none; margin: 0 0 20px; padding: 0; } .players li { padding: 6px 0; border-top: 1px solid #3a2f40; }
-  .squad { float: right; font: inherit; background: none; border: 0; padding: 0; } button.squad { border: 1px solid currentColor; padding: 2px 10px; margin-top: -3px; }
-  .players li::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 10px; background: var(--c); }
-  .byPad { display: none; } .pad .byPad { display: table; } .pad .byKeys, .pad .byTouch { display: none !important; }
-  .byTouch, #touch { display: none; } .touch .byTouch { display: table; } .touch .byKeys { display: none; }
-  .touch.playing #touch { display: block; }
-  .touch.playing #game { position: fixed; inset: 0; margin: auto; }
-  #touch, #touch * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-  #insets { position: fixed; visibility: hidden; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-  .side { position: fixed; top: 0; bottom: 0; width: var(--side); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 4px; touch-action: none; opacity: .82; }
-  .side.left { left: 0; padding-left: calc(4px + env(safe-area-inset-left)); } .side.right { right: 0; padding-right: calc(4px + env(safe-area-inset-right)); justify-content: space-between; }
-  #mini { width: 108px; height: auto; }
-  .meter { width: 100px; height: 12px; background: #4a4046; border: 2px solid #0d0a0c; } .meter > div { height: 100%; width: 100%; background: #d2402e; } .meter > #jet { background: #5fb4d8; } .meter > #laser { background: #ff5a6a; } .meter > #laser.reloading { background: #8d838a; }
-  #ammo { background: #e8b33c; } #ammo.reloading { background: #8d838a; }
-  #stick { position: relative; flex: none; margin-top: auto; width: 112px; height: 112px; border-radius: 50%; background: #3a3138; border: 3px solid #0d0a0c; box-shadow: inset -5px -6px 0 #2b242a; touch-action: none; }
-  #knob { position: absolute; inset: 0; margin: auto; width: 50px; height: 50px; border-radius: 50%; background: #d8cfbd; border: 3px solid #0d0a0c; box-shadow: inset -3px -4px 0 #9d9483; pointer-events: none; }
-  .side button { padding: 0; color: #fff; font: 900 14px Impact, "Arial Narrow", system-ui, sans-serif; letter-spacing: .5px; border: 3px solid #0d0a0c; touch-action: none; }
-  .round { flex: none; border-radius: 50%; width: var(--d); height: var(--d); background: #5b5058; box-shadow: inset -3px -5px 0 #40373e; }
-  .side .fire { background: #c93f2c; box-shadow: inset -5px -7px 0 #8a2620; font-size: 24px; }
-  .side button.down { background: #ffd76a; color: #141017; box-shadow: none; }
-  .pair { display: flex; gap: 6px; }
-  #gun { width: 108px; padding: 5px 4px 7px; background: #3a3138; border-radius: 9px; display: flex; flex-direction: column; align-items: center; gap: 3px; } #gun .meter { width: 86px; height: 9px; }
-  #gun.special { background: #8a5a1c; }
-  #gunName { max-width: 100px; text-align: center; line-height: 1.1; }
-  #gunIcon { width: 72px; height: 26px; } #gunTip { display: none; font: 700 10px system-ui, sans-serif; letter-spacing: .3px; } #gun.special #gunTip { display: block; } #gun.special .meter { display: none; }
-  #pauseBtn { background: none; border: 0; color: #b9adbd; padding: 4px 14px; font-size: 13px; }
-  #monitor { position: fixed; left: 50%; bottom: var(--low, 8px); transform: translateX(-50%); display: flex; gap: 12px; padding: 2px 9px; border-radius: 9px; background: #0d0a0ca6; font: 700 12px/1.4 ui-monospace, Consolas, monospace; pointer-events: none; white-space: nowrap; } #monitor[hidden] { display: none; }
-  #monitor .good { color: #8fdc6a; } #monitor .fair { color: #ffd23f; } #monitor .bad { color: #ff7a6a; }
-  #turn { display: none; position: fixed; inset: 0; z-index: 3; background: #141017; place-items: center; text-align: center; padding: 24px; font-size: 22px; }
-  @media (orientation: portrait) { .touch.playing #turn { display: grid; } }
-  .looks { display: flex; } .looks button { flex: 1; background: none; border-color: #5b4a60; } .looks button + button { border-left: 0; } .looks button[aria-pressed=true] { background: #7a4e2e; border-color: #b27e4e; }
-  :focus-visible { outline: 2px solid #ffd76a; outline-offset: 2px; }
-  .full { width: 100%; }
-  .row { display: flex; gap: 10px; }
-  .row > * { flex: 1; min-width: 0; } .row > button { flex: none; }
-  .stack > * + * { margin-top: 16px; }
-  #status { min-height: 24px; margin: 16px 0; color: #ffd76a; } #status.bad { color: #ff9a86; }
-  #code { font-size: 48px; letter-spacing: 8px; color: #ffd76a; user-select: all; }
-  table { width: 100%; border-collapse: collapse; } td { padding: 4px 0; border-top: 1px solid #3a2f40; } td + td { text-align: right; color: #ffd76a; }
-  #kit { width: min(1180px, 100vw - 32px); }
-  .kitTop { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 28px; margin-bottom: 18px; } .kitSide { display: grid; gap: 12px; align-content: start; } #kitShuffle { justify-self: start; }
-  .kitLabel { margin: 0 0 6px; color: #b9adbd; }
-  #kitView { position: relative; min-height: 400px; border: 3px solid #0d0a0c; overflow: hidden; background: linear-gradient(#30262c 80%, #0d0a0c 80%, #0d0a0c calc(80% + 5px), #d59a5c calc(80% + 5px), #d59a5c calc(80% + 11px), #a9683a calc(80% + 11px)); }
-  #kitName { position: absolute; inset: 14px 0 auto; margin: 0; text-align: center; font: 26px Impact, "Arial Narrow", sans-serif; text-shadow: 2px 2px #0d0a0c, -2px 2px #0d0a0c, 2px -2px #0d0a0c, -2px -2px #0d0a0c, 0 3px #0d0a0c; }
-  #kitStage { position: absolute; inset: 15% 0 20%; } #kitStage canvas { position: absolute; height: 100%; left: 50%; bottom: 0; transform: translate(-50%, calc((1 - var(--foot)) * 100% + 3px)); } #kitStage canvas.pixel { image-rendering: pixelated; }
-  #kitColors { display: flex; flex-wrap: wrap; gap: 8px; } #kitColors button { width: 46px; height: 46px; padding: 0; border: 3px solid #0d0a0c; color: #fff; font: 20px Impact, "Arial Narrow", sans-serif; -webkit-text-stroke: 4px #0d0a0c; paint-order: stroke fill; } #kitColors button[aria-pressed=true] { box-shadow: 0 0 0 2px #ffd76a; }
-  #kitRows { display: grid; gap: 10px; } .pick { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; text-align: center; background: #211a26; border: 2px solid #5b4a60; } .pick button { background: none; border: 0; color: #ffd76a; padding: 11px 0; font-size: 18px; } .pick button:hover { background: #3a2f40; } .pick b { font-weight: 400; } .pick small { color: #b9adbd; margin-right: 6px; }
-  #kitGuns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; } #kitGuns button { position: relative; padding: 12px 2px 10px; background: #211a26; border-color: #5b4a60; font-size: 13px; line-height: 1.2; } #kitGuns canvas { display: block; margin: 0 auto 8px; height: 40px; max-width: 100%; object-fit: contain; } #kitGuns button[aria-pressed=true] { background: #3a2c2a; border-color: #ffd76a; } #kitGuns button::before { content: attr(data-n); position: absolute; top: 3px; left: 8px; color: #ffd76a; font: 18px Impact, "Arial Narrow", sans-serif; }
-  .kitEnd { margin-top: 16px; justify-content: flex-end; } #kitDone { min-width: 180px; }
-  @media (max-height: 500px) and (orientation: landscape) { #kitView { min-height: 0; } .kitTop { gap: 14px; margin-bottom: 8px; } .kitSide { gap: 7px; } #kitRows { grid-template-columns: 1fr 1fr; gap: 7px; } .pick { grid-template-columns: 44px 1fr 44px; font-size: 14px; } #kitColors button { width: 44px; height: 44px; } #kitShuffle { padding: 8px 14px; } }
-  @media (max-width: 620px) { .kitTop { grid-template-columns: 1fr; gap: 14px; } #kitView { min-height: 270px; } #kitGuns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-</style>
+<link rel="stylesheet" href="style.css?v=69">
 </head>
 <body>
+<canvas id="backdrop" aria-hidden="true"></canvas>
 <canvas id="game" aria-label="Leroys game"></canvas>
 
 <main class="panel" id="menu">
-  <h1>LEROYS</h1>
-  <p>Up to four worms, one map, no taking turns.</p>
-  <div class="stack">
-    <div><label for="name">Your name</label><input id="name" maxlength="12" autocomplete="off"></div>
-    <button class="full quiet" id="customise">Customise your Leroy</button>
-    <button class="full" id="host">Host a game</button>
-    <form id="joinForm"><label for="join">Join with a code</label><div class="row"><input id="join" maxlength="6" autocomplete="off" spellcheck="false"><button>Join</button></div></form>
-    <button class="full" id="bots">Play against bots</button>
-    <button class="full quiet" id="practice">Practise alone</button>
-    <div><label id="lookLabel">Graphics</label><div class="looks" role="group" aria-labelledby="lookLabel"><button data-look-btn="blocks">Blocks</button><button data-look-btn="ink">Zoomer</button><button data-look-btn="classic">Classic</button></div></div>
-  </div>
-  <div id="status" role="status"></div>
+  <div class="top"><h1>Leroys</h1><p>Up to four worms, one map,<br>no taking turns.</p></div>
+  <div class="home">
+    <section class="card" id="you" aria-label="Your Leroy">
+      <div class="stage" id="youStage"></div>
+      <div><label for="name">Your name</label><input id="name" maxlength="12" autocomplete="off"></div>
+      <button class="full quiet" id="customise">Customise</button>
+    </section>
+    <section class="card stack" aria-label="Play">
+      <button class="full big" id="host">Host a game</button>
+      <form id="joinForm"><label for="join">Join with a code</label><div class="row"><input id="join" maxlength="6" autocomplete="off" spellcheck="false"><button>Join</button></div></form>
+      <div class="duo"><button class="quiet" id="bots">Play bots</button><button class="quiet" id="practice">Practise</button></div>
+      <div><label id="lookLabel">Graphics</label><div class="looks" role="group" aria-labelledby="lookLabel"><button data-look-btn="blocks">Blocks</button><button data-look-btn="ink">Zoomer</button><button data-look-btn="classic">Classic</button></div></div>
+    </section>
+    <div id="status" role="status"></div>
+    <details class="card"><summary>How to play</summary>
   <table class="byKeys">
     <tr><td>Move and aim</td><td>WASD or arrows</td></tr>
-    <tr><td>Fire</td><td>J or Z</td></tr>
+    <tr><td>Or aim with the mouse</td><td>Just point</td></tr>
+    <tr><td>Fire</td><td>J, Z or left click</td></tr>
     <tr><td>Jump, let go of rope</td><td>K, X or Space</td></tr>
     <tr><td>Jetpack</td><td>Hold jump in the air</td></tr>
-    <tr><td>Rope (hold + up/down for length)</td><td>L or C</td></tr>
-    <tr><td>Mining laser (digs)</td><td>Hold F, V or left + right</td></tr>
-    <tr><td>Change weapon</td><td>Q and E</td></tr>
+    <tr><td>Rope (hold + up/down for length)</td><td>L, C or right click</td></tr>
+    <tr><td>Mining laser, or your second weapon on the low gravity map</td><td>Hold F, V or the mouse wheel</td></tr>
+    <tr><td>Change weapons while waiting to come back</td><td>Number keys, then Enter</td></tr>
+    <tr><td>Change weapon</td><td>Q and E, or mouse wheel</td></tr>
     <tr><td>Yellow crates</td><td>One-shot special weapon</td></tr>
     <tr><td>Sound on/off, menu</td><td>M, Esc</td></tr>
   </table>
@@ -111,7 +46,7 @@
     <tr><td>Rope (hold + left stick for length)</td><td>LT / L2</td></tr>
     <tr><td>Jump, let go of rope</td><td>A / Cross, or LB / L1</td></tr>
     <tr><td>Jetpack</td><td>Hold jump in the air</td></tr>
-    <tr><td>Mining laser (digs)</td><td>Hold B / Circle, or RB / R1</td></tr>
+    <tr><td>Mining laser, or your second weapon on the low gravity map</td><td>Hold B / Circle, or RB / R1</td></tr>
     <tr><td>Change weapon</td><td>X and Y / Square and Triangle</td></tr>
     <tr><td>Yellow crates</td><td>One-shot special weapon</td></tr>
     <tr><td>Menu</td><td>Start / Options</td></tr>
@@ -122,23 +57,25 @@
     <tr><td>Rope length</td><td>Hold Rope, stick up/down</td></tr>
     <tr><td>Let go of rope</td><td>Jump</td></tr>
     <tr><td>Jetpack</td><td>Hold Jump in the air</td></tr>
-    <tr><td>Mining laser (digs)</td><td>Hold Laser</td></tr>
+    <tr><td>Mining laser, or your second weapon on the low gravity map</td><td>Hold the small button by Rope</td></tr>
     <tr><td>Change weapon</td><td>Tap the weapon</td></tr>
     <tr><td>Yellow crates</td><td>One special: tap it or Fire</td></tr>
     <tr><td>Keep a special for later</td><td>Hold the weapon</td></tr>
   </table>
+    </details>
+  </div>
 </main>
 
 <section class="panel" id="kit" hidden>
   <div class="kitTop">
-    <div id="kitView"><p id="kitName"></p><div id="kitStage"></div></div>
+    <div id="kitView" class="stage"><p id="kitName"></p><div id="kitStage"></div></div>
     <div class="kitSide">
       <div><p class="kitLabel">Colour: pick your 1st, 2nd, 3rd and 4th choice</p><div id="kitColors"></div></div>
       <div id="kitRows"></div>
       <button class="quiet" id="kitShuffle">Surprise me</button>
     </div>
   </div>
-  <p class="kitLabel">Weapons: pick 3. Everyone also has the mining laser.</p>
+  <p class="kitLabel">Weapons: pick 3. In the tunnels you also get the mining laser. In low gravity you hold two weapons at once.</p>
   <div id="kitGuns"></div>
   <div class="row kitEnd"><button class="quiet" id="kitCancel">Cancel</button><button id="kitDone">Done</button></div>
 </section>
@@ -146,12 +83,13 @@
 <section class="panel" id="botMenu" hidden>
   <h2>Play against bots</h2>
   <div class="stack">
-    <div><p class="kitLabel">How many</p><div class="looks" role="group" aria-label="How many"><button data-bots="alone" data-n="1">1</button><button data-bots="alone" data-n="2">2</button><button data-bots="alone" data-n="3">3</button></div></div>
-    <div><p class="kitLabel">Bot skill</p><div class="looks" role="group" aria-label="Bot skill"><button data-bots="skill" data-n="1">Easy</button><button data-bots="skill" data-n="2">Normal</button><button data-bots="skill" data-n="3">Hard</button></div></div>
-    <div><p class="kitLabel">Kills to win</p><div class="looks" role="group" aria-label="Kills to win"><button data-bots="win" data-n="5">5</button><button data-bots="win" data-n="10">10</button><button data-bots="win" data-n="15">15</button><button data-bots="win" data-n="20">20</button><button data-bots="win" data-n="30">30</button></div></div>
-    <div><p class="kitLabel">Teams</p><div class="looks" role="group" aria-label="Teams"><button data-bots="teams" data-n="0">Off</button><button data-bots="teams" data-n="1">Red v Blue</button></div></div>
-    <div><p class="kitLabel">Friendly fire: can your weapons hurt you and your team?</p><div class="looks" role="group" aria-label="Friendly fire"><button data-bots="ff" data-n="1">On</button><button data-bots="ff" data-n="0">Off</button></div></div>
-    <div class="row"><button id="botStart" style="flex:1">Start</button><button class="quiet" id="botBack">Back</button></div>
+    <div class="set"><p class="kitLabel">How many</p><div class="looks" role="group" aria-label="How many"><button data-bots="alone" data-n="1">1</button><button data-bots="alone" data-n="2">2</button><button data-bots="alone" data-n="3">3</button></div></div>
+    <div class="set"><p class="kitLabel">Bot skill</p><div class="looks" role="group" aria-label="Bot skill"><button data-bots="skill" data-n="1">Easy</button><button data-bots="skill" data-n="2">Normal</button><button data-bots="skill" data-n="3">Hard</button></div></div>
+    <div class="set"><p class="kitLabel">Kills to win</p><div class="looks" role="group" aria-label="Kills to win"><button data-bots="win" data-n="5">5</button><button data-bots="win" data-n="10">10</button><button data-bots="win" data-n="15">15</button><button data-bots="win" data-n="20">20</button><button data-bots="win" data-n="30">30</button></div></div>
+    <div class="set"><p class="kitLabel">Map</p><div class="looks" role="group" aria-label="Map"><button data-bots="map" data-n="0">Tunnels</button><button data-bots="map" data-n="1">Low gravity</button></div></div>
+    <div class="set"><p class="kitLabel">Teams</p><div class="looks" role="group" aria-label="Teams"><button data-bots="teams" data-n="0">Off</button><button data-bots="teams" data-n="1">Red v Blue</button></div></div>
+    <div class="set"><p class="kitLabel">Friendly fire</p><div class="looks" role="group" aria-label="Friendly fire"><button data-bots="ff" data-n="1">On</button><button data-bots="ff" data-n="0">Off</button></div></div>
+    <div class="row"><button id="botStart" class="big" style="flex:1">Start</button><button class="quiet" id="botBack">Back</button></div>
   </div>
 </section>
 
@@ -162,14 +100,15 @@
   <ul class="players"></ul>
   <p id="teamTip" hidden>Tap a team to swap that player.</p>
   <div class="stack" style="margin-bottom:20px">
-    <div><p class="kitLabel">Add bots</p><div class="looks" role="group" aria-label="Add bots"><button data-bots="online" data-n="0">None</button><button data-bots="online" data-n="1">1</button><button data-bots="online" data-n="2">2</button><button data-bots="online" data-n="3">3</button></div></div>
-    <div><p class="kitLabel">Bot skill</p><div class="looks" role="group" aria-label="Bot skill"><button data-bots="skill" data-n="1">Easy</button><button data-bots="skill" data-n="2">Normal</button><button data-bots="skill" data-n="3">Hard</button></div></div>
-    <div><p class="kitLabel">Kills to win</p><div class="looks" role="group" aria-label="Kills to win"><button data-bots="win" data-n="5">5</button><button data-bots="win" data-n="10">10</button><button data-bots="win" data-n="15">15</button><button data-bots="win" data-n="20">20</button><button data-bots="win" data-n="30">30</button></div></div>
-    <div><p class="kitLabel">Teams</p><div class="looks" role="group" aria-label="Teams"><button data-bots="teams" data-n="0">Off</button><button data-bots="teams" data-n="1">Red v Blue</button></div></div>
-    <div><p class="kitLabel">Friendly fire: can your weapons hurt you and your team?</p><div class="looks" role="group" aria-label="Friendly fire"><button data-bots="ff" data-n="1">On</button><button data-bots="ff" data-n="0">Off</button></div></div>
+    <div class="set"><p class="kitLabel">Add bots</p><div class="looks" role="group" aria-label="Add bots"><button data-bots="online" data-n="0">None</button><button data-bots="online" data-n="1">1</button><button data-bots="online" data-n="2">2</button><button data-bots="online" data-n="3">3</button></div></div>
+    <div class="set"><p class="kitLabel">Bot skill</p><div class="looks" role="group" aria-label="Bot skill"><button data-bots="skill" data-n="1">Easy</button><button data-bots="skill" data-n="2">Normal</button><button data-bots="skill" data-n="3">Hard</button></div></div>
+    <div class="set"><p class="kitLabel">Kills to win</p><div class="looks" role="group" aria-label="Kills to win"><button data-bots="win" data-n="5">5</button><button data-bots="win" data-n="10">10</button><button data-bots="win" data-n="15">15</button><button data-bots="win" data-n="20">20</button><button data-bots="win" data-n="30">30</button></div></div>
+    <div class="set"><p class="kitLabel">Map</p><div class="looks" role="group" aria-label="Map"><button data-bots="map" data-n="0">Tunnels</button><button data-bots="map" data-n="1">Low gravity</button></div></div>
+    <div class="set"><p class="kitLabel">Teams</p><div class="looks" role="group" aria-label="Teams"><button data-bots="teams" data-n="0">Off</button><button data-bots="teams" data-n="1">Red v Blue</button></div></div>
+    <div class="set"><p class="kitLabel">Friendly fire</p><div class="looks" role="group" aria-label="Friendly fire"><button data-bots="ff" data-n="1">On</button><button data-bots="ff" data-n="0">Off</button></div></div>
   </div>
-  <button class="full" id="start" disabled></button>
-  <div class="row" style="margin-top:12px"><button id="copy">Copy code</button><button class="quiet" id="cancel">Cancel</button></div>
+  <button class="full big" id="start" disabled></button>
+  <div class="row" style="margin-top:12px"><button class="quiet" id="copy" style="flex:1">Copy code</button><button class="quiet" id="cancel">Cancel</button></div>
 </section>
 
 <section class="panel" id="joined" hidden>
@@ -186,7 +125,7 @@
     <canvas id="mini" width="216" height="147" aria-label="Map"></canvas>
     <div class="meter" aria-label="Health"><div id="hp"></div></div>
     <div class="meter" aria-label="Jetpack fuel" style="height:9px"><div id="jet"></div></div>
-    <div class="meter" aria-label="Laser charge" style="height:9px"><div id="laser"></div></div>
+    <div class="meter" aria-label="Laser or second weapon" style="height:9px"><div id="laser"></div></div>
     <button id="pauseBtn">Menu</button>
     <div id="stick"><div id="knob"></div></div>
   </div>
@@ -206,21 +145,29 @@
   <div class="row" id="invite" hidden style="margin-bottom:12px;align-items:center"><span>Invite code <b id="pauseCode"></b></span><button class="quiet" id="pauseCopy">Copy</button></div>
   <div class="looks" role="group" aria-label="Graphics" style="margin-bottom:12px"><button data-look-btn="blocks">Blocks</button><button data-look-btn="ink">Zoomer</button><button data-look-btn="classic">Classic</button></div>
   <button class="full quiet" id="sound" style="margin-bottom:12px">Sound is on</button>
-  <div class="row"><button id="resume">Keep playing</button><button class="quiet" id="leave">Leave game</button></div>
+  <div class="row"><button id="resume" style="flex:1">Keep playing</button><button class="quiet" id="leave">Leave game</button></div>
+</section>
+
+<section class="panel" id="swap" hidden aria-label="Weapons for your next life">
+  <div class="swapTop"><span>Change weapons: pick 3</span><button id="swapReady">Ready</button></div>
+  <div id="swapGuns"></div>
 </section>
 
 <!-- raise v on every change, so a browser never mixes old and new files -->
-<script src="sim.js?v=47"></script>
-<script src="net.js?v=47"></script>
-<script src="sound.js?v=47"></script>
-<script src="gore.js?v=47"></script>
-<script src="art-classic.js?v=47"></script>
-<script src="art-ink.js?v=47"></script>
-<script src="art-blocks.js?v=47"></script>
-<script src="view.js?v=47"></script>
-<script src="kit.js?v=47"></script>
-<script src="touch.js?v=47"></script>
-<script src="pad.js?v=47"></script>
-<script src="main.js?v=47"></script>
+<script src="sim.js?v=69"></script>
+<script src="net.js?v=69"></script>
+<script src="sound.js?v=69"></script>
+<script src="gore.js?v=69"></script>
+<script src="hud.js?v=69"></script>
+<script src="art-classic.js?v=69"></script>
+<script src="art-ink.js?v=69"></script>
+<script src="art-blocks.js?v=69"></script>
+<script src="view.js?v=69"></script>
+<script src="kit.js?v=69"></script>
+<script src="touch.js?v=69"></script>
+<script src="pad.js?v=69"></script>
+<script src="mouse.js?v=69"></script>
+<script src="menu.js?v=69"></script>
+<script src="main.js?v=69"></script>
 </body>
 </html>
