@@ -50,7 +50,7 @@ const Sim = (() => {
   const WEBBED = 17; // how far a web spreads. It stays until it is blown up, and anyone in it moves at half speed.
   const SHOCK = 55; // how far the landed hammer's lightning reaches
   const FROZEN = 90, ICY = 300; // ice blast: ticks someone stays frozen, and before it can be thrown again
-  const PELLET_DMG = { [SHOTGUN]: 6, [UZIS]: 3, [FLAME]: 2, [SLUG]: 5 };
+  const PELLET_DMG = { [SHOTGUN]: 8, [UZIS]: 4, [FLAME]: 3, [SLUG]: 7 };
   const CHARGE = 150, BEAM = 30; // Kamehameha: ticks to charge fully, and that the beam lasts
   const girth = n => Math.round(2 + 6 * n / CHARGE); // half its thickness, after n ticks of charging
   // Someone who is dead can send the three weapons they want next, packed into the bits from 20 up. Doing so holds their return for up to ten seconds.
@@ -257,7 +257,7 @@ const Sim = (() => {
   }
 
   const CREDIT = 300; // ticks
-  function hurt(s, i, amount, by, ev, hot) { // hot: burnt or blown up from the sky
+  function hurt(s, i, amount, by, ev, hot) { // hot: burnt or blown up
     const w = s.w[i];
     if (w.dead || w.safe || w.fr || w.sh || s.over || (!s.ff && w.team === s.w[by].team)) return;
     if (by !== i) { w.hurtBy[by] += Math.min(amount, w.hp); w.hurtAt[by] = s.tick; } // only the health it really took
@@ -284,7 +284,7 @@ const Sim = (() => {
       if (w.dead || w.sh || d >= reach) continue;
       const f = 1 - d / reach, m = d || 1;
       w.vx += dx / m * f * 3; w.vy += (d ? dy / m : -1) * f * 3;
-      hurt(s, i, Math.min(MAXHP, dmg * Math.min(1, f * 1.4)), o, ev, note.e === 'bomb' || note.hot); // Infinity kills anyone it reaches
+      hurt(s, i, Math.min(MAXHP, dmg * Math.min(1, f * 1.4) * (i === o ? 0.7 : 1)), o, ev, true); // Infinity kills anyone it reaches. Your own blast hurts you less.
     }
   }
   const target = (s, i, x, y) => s.w.findIndex((w, j) => j !== i && hits(w, x, y));
@@ -303,7 +303,7 @@ const Sim = (() => {
     if (k === 1) { let e = null; for (const j of foes) if (!e || far(w, s.w[j]) < far(w, e)) e = s.w[j]; if (e) { s.holes.push({ o: i, x: e.x, y: e.y, n: 0 }); ev.push({ e: 'hole', o: i, x: e.x, y: e.y }); } } // space: a black hole on the nearest rival
     if (k === 2) for (const j of foes) stun(s, j, 180, i, true); // mind
     if (k === 3) for (const j of foes) s.w[j].flip = 480; // reality: left is right and up is down
-    if (k === 4) { const { safe, vx, vy } = w; w.safe = 1; explode(s, w.x, w.y, 57, 150, i, ev, { e: 'boom', o: i, x: w.x, y: w.y, r: 57, hot: 1 }); w.safe = safe; w.vx = vx; w.vy = vy; } // power
+    if (k === 4) { const { safe, vx, vy } = w; w.safe = 1; explode(s, w.x, w.y, 57, 150, i, ev, { e: 'boom', o: i, x: w.x, y: w.y, r: 57 }); w.safe = safe; w.vx = vx; w.vy = vy; } // power
     if (k === 5) { for (const j of foes) s.w[j].slow = SLOWED; w.hp = MAXHP; } // time
     if (k === 6) for (const j of foes) { const had = s.w[j].hp; hurt(s, j, 25, i, ev); w.hp = Math.min(MAXHP, w.hp + had - s.w[j].hp); } // soul
   }
@@ -396,7 +396,7 @@ const Sim = (() => {
     if (left % 6 === 0) s.w.forEach((e, j) => {
       const d = far(w, e);
       if (j === i || e.dead || e.sh || d >= BLADE || !sees(s, w, e)) return;
-      hurt(s, j, 10, i, ev);
+      hurt(s, j, 14, i, ev);
     });
     if (--w.ammo[KATANAS] === 0) w.re[KATANAS] = WEAPONS[KATANAS].reload;
   }
@@ -417,7 +417,7 @@ const Sim = (() => {
         if (j === i || e.dead || along < 0 || along > to + (last ? 5 : 0) || Math.abs(side) > r + 5) return;
         for (let k = 0; k < Math.abs(side); k++) if (rock(l.x + l.c * along - l.n * Math.sign(side) * k, l.y + l.n * along + l.c * Math.sign(side) * k)) return; // sheltered
         e.vx += l.c * 0.06; e.vy += l.n * 0.06;
-        hurt(s, j, (15 + 97 * f * f) / BEAM, i, ev);
+        hurt(s, j, (25 + 87 * f * f) / BEAM, i, ev);
       });
       end = { x: l.x + l.c * to, y: l.y + l.n * to };
     }
@@ -621,7 +621,7 @@ const Sim = (() => {
       const w = s.w[i];
       if (w.dead) continue;
       const at = Math.floor(w.y / CELL) * cw + Math.floor(w.x / CELL), c = s.fire.find(c => c.at === at && c.o !== i); // the one who fired it is safe
-      if (c) hurt(s, i, 0.5, c.o, ev, true);
+      if (c) hurt(s, i, 0.8, c.o, ev, true);
     }
     s.fire = s.fire.filter(c => --c.n > 0 && !solidAt(s, (c.at % cw) * CELL + 4, Math.floor(c.at / cw) * CELL + 4)); // dirt smothers it
   }
@@ -815,7 +815,7 @@ const Sim = (() => {
       s.w.forEach((e, i) => {
         if (i === p.o || e.dead || (p.hit >> i) & 1 || Math.abs(e.x - nx) > 7 || Math.abs(e.y - ny) > 8) return;
         p.hit |= 1 << i; e.vx += p.vx * 0.3; e.vy += p.vy * 0.3 - 0.4;
-        hurt(s, i, 26, p.o, ev);
+        hurt(s, i, 40, p.o, ev);
       });
     }
     return true;
@@ -860,13 +860,13 @@ const Sim = (() => {
     if (p.back) { // nothing stops it on the way home
       const dx = w.x - p.x, dy = w.y - p.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
       if (d < 11 || ++p.back > 240) { w.ammo[HAMMER] = 1; w[w.off === HAMMER ? 'cool2' : 'cool'] = 25; ev.push({ e: 'catch', o: p.o, x: w.x, y: w.y }); return false; }
-      p.vx = p.vx * 0.9 + dx / d * 0.65; p.vy = p.vy * 0.9 + dy / d * 0.65; p.x += p.vx; p.y += p.vy; strike(15);
+      p.vx = p.vx * 0.9 + dx / d * 0.65; p.vy = p.vy * 0.9 + dy / d * 0.65; p.x += p.vx; p.y += p.vy; strike(25);
       return true;
     }
     if (p.stuck) {
       let rests = false; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) rests = rests || solidAt(s, p.x + i, p.y + j);
       if (!rests) { p.stuck = 0; return true; } // what it lay on was blown away
-      if (++p.stuck % 20 === 10) s.w.forEach((e, i) => { if (far(p, e) < SHOCK && sees(s, p, e) && stun(s, i, 35, p.o)) { ev.push({ e: 'zap', o: i, x: e.x, y: e.y }); hurt(s, i, 5, p.o, ev); } });
+      if (++p.stuck % 20 === 10) s.w.forEach((e, i) => { if (far(p, e) < SHOCK && sees(s, p, e) && stun(s, i, 35, p.o)) { ev.push({ e: 'zap', o: i, x: e.x, y: e.y }); hurt(s, i, 8, p.o, ev); } });
       return true;
     }
     p.vy += 0.05 * pull(s);
@@ -874,7 +874,7 @@ const Sim = (() => {
     for (let j = 0; j < n; j++) {
       const nx = p.x + p.vx / n, ny = p.y + p.vy / n;
       if (solidAt(s, nx, ny)) { p.stuck = 1; p.vx = p.vy = 0; ev.push({ e: 'slam', o: p.o, x: p.x, y: p.y }); break; }
-      p.x = nx; p.y = ny; strike(26);
+      p.x = nx; p.y = ny; strike(35);
     }
     return true;
   }
@@ -908,9 +908,9 @@ const Sim = (() => {
       for (let i = 0; i < s.w.length; i++) {
         const e = s.w[i];
         if (i === p.o || e.dead || Math.abs(e.x - nx) > 4 + fat || Math.abs(e.y - ny) > 5 + fat || (e.team === s.w[p.o].team && (!s.ff || p.k !== HADOUKEN))) continue;
-        if (p.k === HADOUKEN) { e.vx += p.vx / speed * 3.4; e.vy += p.vy / speed * 2.4 - 1.4; ev.push({ e: 'smack', o: i, x: nx, y: ny }); hurt(s, i, 22, p.o, ev); }
-        else if (p.k === WEB) { splat(s, p, e.x, e.y, ev, 1); hurt(s, i, 10, p.o, ev); }
-        else { if (stun(s, i, FROZEN, p.o)) { e.froz = FROZEN; e.vx = 0; ev.push({ e: 'freeze', o: i, x: e.x, y: e.y }); } freeze(s, e.x, e.y); hurt(s, i, 10, p.o, ev); }
+        if (p.k === HADOUKEN) { e.vx += p.vx / speed * 3.4; e.vy += p.vy / speed * 2.4 - 1.4; ev.push({ e: 'smack', o: i, x: nx, y: ny }); hurt(s, i, 34, p.o, ev, true); }
+        else if (p.k === WEB) { splat(s, p, e.x, e.y, ev, 1); hurt(s, i, 20, p.o, ev); }
+        else { if (stun(s, i, FROZEN, p.o)) { e.froz = FROZEN; e.vx = 0; ev.push({ e: 'freeze', o: i, x: e.x, y: e.y }); } freeze(s, e.x, e.y); hurt(s, i, 15, p.o, ev); }
         return false;
       }
     }
@@ -929,7 +929,7 @@ const Sim = (() => {
     if (p.k === RELIC && p.n > 150) { explode(s, p.x, p.y, 57, 180, p.o, ev, { e: 'holy', o: p.o, x: p.x, y: p.y, r: 57 }); return false; } // three grenades' worth
     if (p.k === VOID && p.n > 90) { s.holes.push({ o: p.o, x: p.x, y: p.y, n: 0 }); ev.push({ e: 'hole', o: p.o, x: p.x, y: p.y }); return false; }
     if (p.k === TAR && p.n > 110) { gum(s, p, p.x, p.y, ev); return false; }
-    if (p.k === GRENADE && p.n > 110) { explode(s, p.x, p.y, 19, 60, p.o, ev); return false; }
+    if (p.k === GRENADE && p.n > 110) { explode(s, p.x, p.y, 19, 85, p.o, ev); return false; }
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(p.vx), Math.abs(p.vy))));
     for (let j = 0; j < n; j++) {
       const nx = p.x + p.vx / n, ny = p.y + p.vy / n;
@@ -947,17 +947,17 @@ const Sim = (() => {
         const e = s.w[i], wide = p.k === FLAME ? p.n * 0.15 : 0; // flames spread as they go
         if ((i === p.o && (p.n < 25 || wide)) || !hits(e, Math.abs(nx - e.x) < wide ? e.x : nx - Math.sign(nx - e.x) * wide, Math.abs(ny - e.y) < wide ? e.y : ny - Math.sign(ny - e.y) * wide)) continue;
         if (p.k >= TAR && s.w[i].team === s.w[p.o].team) continue; // slow grenades and mercenaries leave their own side alone
-        if (p.k === BAZOOKA) explode(s, nx, ny, 21, 45, p.o, ev);
+        if (p.k === BAZOOKA) explode(s, nx, ny, 21, 65, p.o, ev);
         else if (p.k === TAR) gum(s, p, nx, ny, ev);
         else if (p.k === CANISTER) ignite(s, p, nx, ny, ev);
         else if (p.k === CLOD) pileUp(s, p, nx, ny, ev);
-        else if (p.k === GRENADE) explode(s, nx, ny, 19, 60, p.o, ev);
-        else { if (!wide) { e.vx += p.vx * 0.05; e.vy += p.vy * 0.05; } hurt(s, i, p.k === UZIS && p.n > 18 ? 2 : PELLET_DMG[p.k], p.o, ev, p.k === FLAME); }
+        else if (p.k === GRENADE) explode(s, nx, ny, 19, 85, p.o, ev);
+        else { if (!wide) { e.vx += p.vx * 0.05; e.vy += p.vy * 0.05; } hurt(s, i, p.k === UZIS && p.n > 18 ? 3 : PELLET_DMG[p.k], p.o, ev, p.k === FLAME); }
         return false;
       }
       if (!bouncy && solidAt(s, nx, ny)) {
         if (p.k === FLAME) return false;
-        if (p.k === BAZOOKA) explode(s, nx, ny, 21, 45, p.o, ev);
+        if (p.k === BAZOOKA) explode(s, nx, ny, 21, 65, p.o, ev);
         else if (p.k === CANISTER) ignite(s, p, nx - p.vx / n * 3, ny - p.vy / n * 3, ev);
         else if (p.k === CLOD) pileUp(s, p, nx, ny, ev);
         else { carve(s, nx, ny, 2); ev.push({ e: 'chip', o: p.o, x: nx, y: ny }); }

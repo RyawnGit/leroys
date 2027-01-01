@@ -128,10 +128,10 @@ const View = (() => {
     else if (n >= 5 && n % 5 === 0) say(n === 5 ? 'MEGA COMBO!' : 'UNSTOPPABLE!', '#c07aff', who);
 
   }
-  // Every five to eight kills by fire (never the same count to wait for) a face from the family leans in from the side
+  // Every one to three kills by fire or a blast (never the same count to wait for) a face from the family leans in from the side
   let hot = 0, due = 0, toast = 0;
   const lean = new Image(); lean.src = 'leanin.png?v=65';
-  function bake(tick) { if (!due) due = 5 + (Math.imul(tick + 77, 2654435761) >>> 9) % 4; if (++hot < due) return false; hot = due = 0; toast = performance.now(); Sound.play({ e: 'toast', o: 0 }, true); return true; }
+  function bake(tick) { if (!due) due = 1 + (Math.imul(tick + 77, 2654435761) >>> 9) % 3; if (++hot < due) return false; hot = due = 0; toast = performance.now(); Sound.play({ e: 'toast', o: 0 }, true); return true; }
   function crispy() {
     const t = toast ? (performance.now() - toast) / 1000 : 9; if (t > 1.6) { toast = 0; return; }
     if (!lean.naturalWidth) return;
